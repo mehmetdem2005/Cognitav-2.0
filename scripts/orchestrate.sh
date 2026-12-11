@@ -125,8 +125,8 @@ for name in required[1:]:
     with Image.open(root / name) as image:
         image.verify()
     with Image.open(root / name) as image:
-        if image.width < 1024 or image.height < 1024:
-            raise SystemExit(f"{name} must be at least 1024x1024; got {image.size}.")
+        if image.width < 2048 or image.height < 2048:
+            raise SystemExit(f"{name} must be at least 2048x2048; got {image.size}.")
 print("GLB mesh, UVs, PBR materials, embedded textures and four baked PNG maps validated.")
 PY
       then
