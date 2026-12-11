@@ -11,8 +11,8 @@ import requests
 
 def api_base() -> str:
     base = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1").strip().rstrip("/")
-    if base.endswith("/v1"):
-        base = base[:-3]
+    if not base.endswith("/v1"):
+        base = f"{base}/v1"
     return base
 
 
