@@ -48,7 +48,8 @@ def main() -> None:
         "bpy.ops.render.render(write_still=True) olmalı. "
         "os, subprocess, socket, requests, urllib, pathlib gibi modülleri import etme; "
         "dosya veya ağ işlemi yapma. İş akışı render.py çalıştırılmadan önce output klasörünü oluşturur; "
-        "bpy.path.ensure_dir çağırma. cycles preferences içindeki compute_device_type alanına CPU atama; CPU seçimi yalnızca scene.cycles.device = 'CPU' ile yapılır. ""Sadece Blender sahnesini oluştur ve render al."
+        "bpy.path.ensure_dir çağırma. cap_ends parametresini hiçbir Blender operatörüne verme. " +
+        "cycles preferences içindeki compute_device_type alanına CPU atama; CPU seçimi yalnızca scene.cycles.device = 'CPU' ile yapılır. ""Sadece Blender sahnesini oluştur ve render al."
     )
 
     user_message = f"Görev: {task}\nİterasyon: {iteration} / 3"
@@ -122,6 +123,11 @@ def main() -> None:
         "# output directory is pre-created by the render workflow",
         code,
     )
+
+    # Blender 4.2's primitive_cylinder_add does not accept cap_ends.
+    # Strip that hallucinated keyword before AST validation and Blender execution.
+    code = re.sub(r",\s*cap_ends\s*=\s*(?:True|False)", "", code)
+    code = re.sub(r"\bcap_ends\s*=\s*(?:True|False)\s*,\s*", "", code)
 
     # Static validation only. The generated program is executed later in a
     # separate, API-key-free GitHub Actions job.
