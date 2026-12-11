@@ -64,7 +64,7 @@ OYUN VARLIĞI / GAME-READY ASSET KURALI:
 Görev bir oyun varlığı, oyun modeli, game-ready asset, ağaç/bitki/karakter/nesne modeli veya açık dünya asset'i istiyorsa:
 - Tek PNG ile yetinme. Gerçek 3D mesh üret, anlamlı adlandır, origin ve ölçeği tutarlı ayarla.
 - ZORUNLU: Gövde, kök, dallar ve yapraklar dahil bütün ağaç parçalarını materyal slotlarını koruyarak TEK bir Tree mesh objesinde birleştir. Birleştirmeyi bake'den önce yap. Ardından tüm geometriyi TEK 0–1 UV atlasına unwrap et ve UV adalarının çakışmadığını garanti et. Farklı nesneleri aynı texture atlasına ayrı ayrı smart_project edip üst üste bake etmek YASAK. Export edilen GLB içinde TEXCOORD_0 UV kanalı bulunmalı.
-- Fiziksel tabanlı Principled BSDF materyalleri kur; Base Color, Roughness, Normal ve Ambient Occlusion haritaları gerçek texture image node'larına bağlansın. AO haritasını GLB'de de occlusionTexture olarak dışa aktar.
+- Fiziksel tabanlı Principled BSDF materyalleri kur; Base Color, Roughness ve Tangent Space Normal haritaları gerçek texture image node'larına bağlı olsun. AO haritasını yalnızca Base Color'a multiply etmekle yetinme: Blender 4.2 glTF exporter'ın tanıdığı özel node group'u `glTF Material Output` adıyla oluştur; group arayüzünde `Occlusion` adlı INPUT socket aç ve AO Image Texture node'unu bu socket'e bağla. Böylece GLB materyalinde gerçek occlusionTexture oluşturulsun. AO PNG'sini de ayrıca kaydet.
 - Procedural malzemeleri yalnızca viewport'ta bırakma: onları texture image'larına BAKE et. En az 2048x2048 çözünürlükte şu haritaları kaydet:
   output/basecolor.png
   output/normal.png
@@ -177,6 +177,7 @@ Görev bir oyun varlığı, oyun modeli, game-ready asset, ağaç/bitki/karakter
             "AO map": "output/ao.png" in code,
             "saved texture images": ".save()" in code,
             "single-mesh join": "bpy.ops.object.join" in code,
+            "glTF AO output node": "glTF Material Output" in code and "Occlusion" in code,
         }
         missing = [name for name, present in required_code.items() if not present]
         if missing:
