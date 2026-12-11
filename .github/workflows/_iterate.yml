@@ -1,0 +1,258 @@
+name: Blender AI iteration
+
+on:
+  workflow_call:
+    inputs:
+      iteration:
+        type: number
+        required: true
+      prompt:
+        type: string
+        required: true
+      prev_error_b64:
+        type: string
+        required: false
+        default: ""
+      prev_report_b64:
+        type: string
+        required: false
+        default: ""
+    outputs:
+      pass:
+        description: "Vision değerlendirmesi geçti mi?"
+        value: ${{ jobs.vision.outputs.pass }}
+      error_b64:
+        description: "Bir sonraki üretim turu için base64 kodlanmış hata günlüğü."
+        value: ${{ jobs.render.outputs.error_b64 || jobs.gen.outputs.error_b64 }}
+      vision_b64:
+        description: "Bir sonraki üretim turu için base64 kodlanmış Vision JSON raporu."
+        value: ${{ jobs.vision.outputs.report_b64 }}
+
+jobs:
+  gen:
+    name: Generate script ${{ inputs.iteration }} (API key)
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    outputs:
+      ok: ${{ steps.generate.outputs.ok }}
+      error_b64: ${{ steps.generate.outputs.error_b64 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install API client
+        run: python -m pip install --disable-pip-version-check requests
+      - name: Generate and statically validate script
+        id: generate
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL || 'https://api.deepseek.com' }}
+          DEEPSEEK_CODE_MODEL: deepseek-v4-pro
+          TASK_PROMPT: ${{ inputs.prompt }}
+          ITERATION: ${{ inputs.iteration }}
+          PREV_ERROR_B64: ${{ inputs.prev_error_b64 }}
+          PREV_REPORT_B64: ${{ inputs.prev_report_b64 }}
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          if [ -n "${PREV_ERROR_B64:-}" ]; then
+            export PREV_ERROR="$(printf '%s' "$PREV_ERROR_B64" | base64 --decode)"
+          elif [ "${ITERATION}" -gt 1 ] && [ -z "${PREV_REPORT_B64:-}" ]; then
+            export PREV_ERROR="Önceki iterasyon tamamlanamadı ve teknik günlük aktarılmadı. Önceki kodu varsayma; Blender 4.2.0 ile uyumlu, basit ve bağımsız bir çözüm üret."
+          fi
+          if [ -n "${PREV_REPORT_B64:-}" ]; then
+            export PREV_REPORT="$(printf '%s' "$PREV_REPORT_B64" | base64 --decode)"
+          fi
+
+          set +e
+          bash scripts/orchestrate.sh generate "$ITERATION" > "output/generate_${ITERATION}.log" 2>&1
+          rc=$?
+          set -e
+
+          if [ "$rc" -eq 0 ] && [ -s render.py ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            {
+              echo "GENERATION_ERROR: iteration ${ITERATION}, exit code $rc"
+              tail -n 80 "output/generate_${ITERATION}.log" || true
+            } > "output/generate_${ITERATION}_error.txt"
+            encoded="$(base64 -w0 "output/generate_${ITERATION}_error.txt")"
+            {
+              echo "ok=false"
+              echo "error_b64=$encoded"
+            } >> "$GITHUB_OUTPUT"
+            cat "output/generate_${ITERATION}_error.txt"
+          fi
+      - name: Upload generated script
+        if: steps.generate.outputs.ok == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-script-${{ inputs.iteration }}
+          path: render.py
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload generation diagnostic
+        if: steps.generate.outputs.ok != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-generate-error-${{ inputs.iteration }}
+          path: output/generate_${{ inputs.iteration }}_error.txt
+          if-no-files-found: warn
+          retention-days: 7
+
+  render:
+    name: Render ${{ inputs.iteration }} (no API key)
+    needs: gen
+    if: needs.gen.outputs.ok == 'true'
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    outputs:
+      ok: ${{ steps.render_script.outputs.ok }}
+      error_b64: ${{ steps.render_script.outputs.error_b64 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ai-script-${{ inputs.iteration }}
+          path: .
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install image validation dependency
+        run: python -m pip install --disable-pip-version-check Pillow
+      - name: Install Blender dependencies
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb wget xz-utils libxi6 libxrender1 libxxf86vm1 libxfixes3 libgl1 libegl1 libegl-mesa0 libgbm1 libglu1-mesa
+      - name: Download Blender 4.2.0
+        run: |
+          set -euo pipefail
+          wget -q https://download.blender.org/release/Blender4.2/blender-4.2.0-linux-x64.tar.xz
+          tar -xf blender-4.2.0-linux-x64.tar.xz
+          echo "$PWD/blender-4.2.0-linux-x64" >> "$GITHUB_PATH"
+      - name: Execute generated script without secrets
+        id: render_script
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          set +e
+          bash scripts/orchestrate.sh render "${{ inputs.iteration }}" > "output/render_${{ inputs.iteration }}.log" 2>&1
+          rc=$?
+          set -e
+
+          if [ "$rc" -eq 0 ] && [ -s "output/render_${{ inputs.iteration }}.png" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            if [ ! -s "output/render_${{ inputs.iteration }}_error.txt" ]; then
+              {
+                echo "RENDER_ERROR: iteration ${{ inputs.iteration }}, exit code $rc"
+                tail -n 80 "output/render_${{ inputs.iteration }}.log" || true
+              } > "output/render_${{ inputs.iteration }}_error.txt"
+            fi
+            encoded="$(base64 -w0 "output/render_${{ inputs.iteration }}_error.txt")"
+            {
+              echo "ok=false"
+              echo "error_b64=$encoded"
+            } >> "$GITHUB_OUTPUT"
+            cat "output/render_${{ inputs.iteration }}_error.txt"
+          fi
+      - name: Upload render image
+        if: steps.render_script.outputs.ok == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-render-${{ inputs.iteration }}
+          path: output/render_${{ inputs.iteration }}.png
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload render diagnostic
+        if: steps.render_script.outputs.ok != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-render-error-${{ inputs.iteration }}
+          path: output/render_${{ inputs.iteration }}_error.txt
+          if-no-files-found: warn
+          retention-days: 7
+
+  vision:
+    name: Vision ${{ inputs.iteration }} (API key)
+    needs: render
+    if: needs.render.outputs.ok == 'true'
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    outputs:
+      pass: ${{ steps.analyze.outputs.pass }}
+      report_b64: ${{ steps.analyze.outputs.report_b64 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install API client
+        run: python -m pip install --disable-pip-version-check requests
+      - uses: actions/download-artifact@v4
+        with:
+          name: ai-render-${{ inputs.iteration }}
+          path: output
+      - name: Analyze render
+        id: analyze
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL || 'https://api.deepseek.com' }}
+          DEEPSEEK_VISION_MODEL: deepseek-flash
+          TASK_PROMPT: ${{ inputs.prompt }}
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          set +e
+          bash scripts/orchestrate.sh vision "${{ inputs.iteration }}" > "output/vision_${{ inputs.iteration }}.log" 2>&1
+          rc=$?
+          set -e
+
+          report="output/vision_${{ inputs.iteration }}.json"
+          if [ "$rc" -ne 0 ] || [ ! -s "$report" ]; then
+            python3 - "$report" "$rc" "output/vision_${{ inputs.iteration }}.log" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+target = Path(sys.argv[1])
+rc = sys.argv[2]
+log_path = Path(sys.argv[3])
+detail = log_path.read_text(encoding="utf-8", errors="replace")[-5000:] if log_path.exists() else ""
+issue = f"Vision analysis failed (exit code {rc})."
+if detail:
+    issue += " Diagnostic: " + detail[-3500:]
+target.write_text(json.dumps({
+    "pass": False,
+    "score": 0,
+    "issues": [issue],
+    "suggestedOperations": []
+}, ensure_ascii=False) + "\n", encoding="utf-8")
+PY
+          fi
+
+          pass="$(python3 -c "import json; print(str(json.load(open('$report', encoding='utf-8')).get('pass', False)).lower())")"
+          report_b64="$(base64 -w0 "$report")"
+          {
+            echo "pass=$pass"
+            echo "report_b64=$report_b64"
+          } >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ai-vision-${{ inputs.iteration }}
+          path: output/vision_${{ inputs.iteration }}.json
+          if-no-files-found: error
+          retention-days: 7
