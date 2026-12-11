@@ -183,7 +183,7 @@ Görev bir oyun varlığı, oyun modeli, game-ready asset, ağaç/bitki/karakter
         missing = [name for name, present in required_code.items() if not present]
         if missing:
             raise ValueError("GAME_ASSET_SCRIPT_INCOMPLETE: missing real implementation for " + ", ".join(missing) + ". Do not render a preview yet; implement the complete UV, bake, save and GLB export pipeline.")
-        bad_image_assignments = re.findall(r"(?m)^\s*([A-Za-z_]\\w*)\\.image\\s*=\\s*\\1\\s*$", code)
+        bad_image_assignments = re.findall(r"(?m)^\s*([A-Za-z_]\w*)\.image\s*=\s*\1\s*$", code)
         if bad_image_assignments:
             raise ValueError("GAME_ASSET_SCRIPT_INVALID: image node assigned to itself; use distinct image/node variables (for example ao_node.image = ao_image).")
 
