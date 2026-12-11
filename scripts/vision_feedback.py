@@ -74,6 +74,7 @@ def main() -> None:
         "kabul edilebilirse ver. Emin değilsen false ver."
     )
     task = os.environ.get("TASK_PROMPT", "").strip()
+    task = re.sub(r"^/render\\s*", "", task, count=1).strip()
     if task:
         prompt += "\nKullanıcı görevi: " + task
 
