@@ -111,28 +111,20 @@ SAHNE KURALLARI:
     if not code:
         raise ValueError("DeepSeek returned an empty Blender script.")
 
-    # Enforce the exact first two non-empty lines, so factory reset happens
-    # before any scene-building operations.
-    nonempty_lines = [line.strip() for line in code.splitlines() if line.strip()]
-    if len(nonempty_lines) < 2 or nonempty_lines[0] != "import bpy":
-        raise ValueError("Generated script must start with 'import bpy'.")
-    if nonempty_lines[1] != "bpy.ops.wm.read_factory_settings(use_empty=True)":
-        raise ValueError("The second non-empty line must reset Blender to an empty factory scene.")
+    # Normalize the bootstrap ourselves. Models sometimes put extra imports
+    # or comments before the reset; move the required statements to the top so
+    # the factory reset always happens before scene-building code.
+    reset_line = "bpy.ops.wm.read_factory_settings(use_empty=True)"
+    bootstrap = {"import bpy", reset_line}
+    body_lines = [line for line in code.splitlines() if line.strip() not in bootstrap]
+    body = "\n".join(body_lines).lstrip()
+    code = "import bpy\n" + reset_line + "\n" + body
 
     render_call = "bpy.ops.render.render(write_still=True)"
     if code.count(render_call) != 1:
         raise ValueError("Generated script must contain exactly one final render call.")
     if nonempty_lines[-1] != render_call:
         raise ValueError("The final non-empty line must be the render call.")
-
-    required = (
-        "bpy.context.scene.render.resolution_x = 512",
-        "bpy.context.scene.render.resolution_y = 512",
-        "output/render.png",
-    )
-    missing = [item for item in required if item not in code]
-    if missing:
-        raise ValueError("Generated script is missing required render settings: " + ", ".join(missing))
 
     # Trusted settings are inserted immediately before the final render call.
     # The generated script itself never needs filesystem or device-preference APIs.
