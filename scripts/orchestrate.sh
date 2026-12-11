@@ -24,15 +24,22 @@ case "$stage" in
     fi
     python3 scripts/safe_check.py render.py
     log="output/blender_${iteration}.log"
+    error_path="output/render_${iteration}_error.txt"
     if ! env -u DEEPSEEK_API_KEY -u DEEPSEEK_BASE_URL \
       xvfb-run -a blender --background --python render.py >"$log" 2>&1; then
-      echo "ERROR: Blender failed in iteration $iteration." >&2
-      tail -n 60 "$log" >&2 || true
+      {
+        echo "BLENDER_EXECUTION_ERROR: iteration $iteration"
+        tail -n 60 "$log" || true
+      } > "$error_path"
+      cat "$error_path" >&2
       exit 1
     fi
     if [[ ! -s output/render.png ]]; then
-      echo "ERROR: output/render.png was not created." >&2
-      tail -n 60 "$log" >&2 || true
+      {
+        echo "RENDER_OUTPUT_MISSING: output/render.png was not created in iteration $iteration"
+        tail -n 60 "$log" || true
+      } > "$error_path"
+      cat "$error_path" >&2
       exit 1
     fi
     mv output/render.png "output/render_${iteration}.png"
