@@ -55,32 +55,41 @@ async def execute_tool(tool_name: str, code: str, timeout: int = 120) -> str:
 
 
 @mcp.tool()
-async def execute_tools_safe(steps: list[dict], timeout: int = 180) -> str:
+async def execute_tools_safe(steps: list[dict], timeout: int = 300) -> str:
     """
-    Çoklu adımı güvenli çalıştır. Her adım: {"tool_name": ..., "code": ...}.
-    Önce hepsini doğrular, sonra sırayla çalıştırır. Hata olursa durur.
+    Çoklu adımı tek Blender sürecinde checkpoint/rollback ile çalıştır.
+    Her adım: {"tool_name": str, "code": str}.
+    Hata halinde son başarılı adımın checkpoint'ine döner ve durur.
     """
     if not steps:
         return "ERROR: steps boş."
+
     catalog = await _load_catalog()
-    # 1) Doğrulama
-    for i, s in enumerate(steps):
-        if s.get("tool_name") not in catalog:
-            return f"ERROR step {i}: bilinmeyen araç '{s.get('tool_name')}'"
-        if not s.get("code", "").strip():
-            return f"ERROR step {i}: code boş."
-    # 2) Sıralı çalıştırma
-    results = []
-    for i, s in enumerate(steps):
-        async with httpx.AsyncClient(timeout=timeout + 15) as c:
-            r = await c.post(
-                f"{BLENDER_URL}/tools/{s['tool_name']}",
-                json={"code": s["code"], "timeout": timeout},
+    for i, step in enumerate(steps):
+        if not isinstance(step, dict):
+            return f"ERROR step {i}: adım bir nesne olmalı."
+        tool_name = step.get("tool_name")
+        code = step.get("code")
+        if tool_name not in catalog:
+            return f"ERROR step {i}: bilinmeyen araç '{tool_name}'"
+        if not isinstance(code, str) or not code.strip():
+            return f"ERROR step {i}: code boş veya metin değil."
+
+    timeout = max(1, min(int(timeout), 1800))
+    try:
+        async with httpx.AsyncClient(timeout=timeout + 30) as client:
+            response = await client.post(
+                f"{BLENDER_URL}/tools/execute_safe",
+                json={"steps": steps, "timeout": timeout},
             )
-        if r.status_code >= 400:
-            return f"ABORTED at step {i} ({s['tool_name']}): {r.text[:400]}"
-        results.append({"step": i, "tool": s["tool_name"], "ok": True})
-    return str({"completed": len(results), "results": results})
+        if response.status_code >= 400:
+            return f"HTTP {response.status_code}: {response.text[:1000]}"
+        return response.text
+    except httpx.TimeoutException:
+        return f"ERROR: Blender işlemi {timeout} saniyelik zaman aşımını aştı."
+    except httpx.HTTPError as exc:
+        return f"ERROR: Blender REST bağlantısı başarısız: {exc}"
+
 
 
 if __name__ == "__main__":
