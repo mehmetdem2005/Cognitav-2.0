@@ -1,0 +1,68 @@
+version: "3.9"
+
+services:
+  librechat:
+    image: ghcr.io/danny-avila/librechat-dev:latest
+    container_name: blender-ai-studio
+    restart: unless-stopped
+    ports:
+      - "3080:3080"
+    env_file: .env
+    volumes:
+      - ./config/librechat.yaml:/app/librechat.yaml:ro
+      - ./config/mcp-config.json:/app/mcp.json:ro
+      - ./blender:/app/blender
+      - librechat_uploads:/app/client/public/images
+    depends_on:
+      - mongodb
+      - meilisearch
+    networks: [studio]
+
+  mongodb:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - mongo_data:/data/db
+    networks: [studio]
+
+  meilisearch:
+    image: getmeili/meilisearch:v1.9
+    restart: unless-stopped
+    environment:
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY}
+      MEILI_NO_ANALYTICS: "true"
+    volumes:
+      - meili_data:/meili_data
+    networks: [studio]
+
+  blender-mcp:
+    build: ./blender
+    container_name: blender-mcp
+    restart: unless-stopped
+    ports:
+      - "9876:9876"
+    volumes:
+      - ./blender:/workspace
+    networks: [studio]
+
+  blender-mcp-adapter:
+    build: ./scripts
+    container_name: blender-mcp-adapter
+    restart: unless-stopped
+    environment:
+      BLENDER_MCP_URL: http://blender-mcp:9876
+      MCP_ADAPTER_PORT: 9878
+    ports:
+      - "9878:9878"
+    depends_on:
+      - blender-mcp
+    networks: [studio]
+
+volumes:
+  librechat_uploads:
+  mongo_data:
+  meili_data:
+
+networks:
+  studio:
+    driver: bridge

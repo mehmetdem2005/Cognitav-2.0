@@ -1,0 +1,10 @@
+{
+  "default": "deepseek-v4-pro",
+  "rules": [
+    { "match": ["özet", "listele", "göster", "oku"], "model": "deepseek-v4-flash" },
+    { "match": ["render", "analiz", "düzelt", "mimari", "plan"], "model": "deepseek-v4-pro" },
+    { "match": ["görüntü", "image", "vision", "render_"], "model": "deepseek-v4-flash-vision-exp" }
+  ],
+  "escalateOnFailure": true,
+  "maxTurnsPerTask": 3
+}

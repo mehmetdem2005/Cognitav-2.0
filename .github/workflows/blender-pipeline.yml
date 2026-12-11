@@ -1,0 +1,63 @@
+name: Blender AI Pipeline
+on:
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+  actions: read
+
+jobs:
+  render:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.comment.body, '/render')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Blender
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb wget
+          wget -q https://download.blender.org/release/Blender4.2/blender-4.2.0-linux-x64.tar.xz
+          tar -xf blender-4.2.0-linux-x64.tar.xz
+          echo "$PWD/blender-4.2.0-linux-x64" >> $GITHUB_PATH
+
+      - name: Generate bpy script
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL }}
+          TASK_PROMPT: ${{ github.event.comment.body }}
+        run: python scripts/generate_script.py
+
+      - name: Safety check
+        run: python scripts/safe_check.py render.py
+
+      - name: Render
+        run: xvfb-run -a blender --background --python render.py
+
+      - name: Vision feedback
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL }}
+        run: python scripts/vision_feedback.py output/render_01.png | tee vision.json
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: renders
+          path: output/*.png
+
+      - name: Comment result
+        if: github.event_name == 'issue_comment'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const vision = fs.existsSync('vision.json') ? fs.readFileSync('vision.json','utf8') : 'N/A';
+            await github.rest.issues.createComment({
+              ...context.repo, issue_number: context.issue.number,
+              body: `✅ Render tamamlandı.\n\n**Vision analizi:**\n\`\`\`json\n${vision}\n\`\`\`\nArtifact: render çıktıları iş akışı özetinde.`
+            });
