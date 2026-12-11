@@ -22,10 +22,10 @@ on:
         description: "Vision değerlendirmesi geçti mi?"
         value: ${{ jobs.vision.outputs.pass }}
       error_b64:
-        description: "Bir sonraki üretim turu için base64 kodlanmış hata günlüğü."
+        description: "Bir sonraki iterasyon için base64 teknik hata günlüğü."
         value: ${{ jobs.render.outputs.error_b64 || jobs.gen.outputs.error_b64 }}
       vision_b64:
-        description: "Bir sonraki üretim turu için base64 kodlanmış Vision JSON raporu."
+        description: "Bir sonraki üretim için base64 Vision raporu."
         value: ${{ jobs.vision.outputs.report_b64 }}
 
 jobs:
@@ -62,7 +62,7 @@ jobs:
           if [ -n "${PREV_ERROR_B64:-}" ]; then
             export PREV_ERROR="$(printf '%s' "$PREV_ERROR_B64" | base64 --decode)"
           elif [ "${ITERATION}" -gt 1 ] && [ -z "${PREV_REPORT_B64:-}" ]; then
-            export PREV_ERROR="Önceki iterasyon tamamlanamadı ve teknik günlük aktarılmadı. Önceki kodu varsayma; Blender 4.2.0 ile uyumlu, basit ve bağımsız bir çözüm üret."
+            export PREV_ERROR="Önceki iterasyon tamamlanamadı ve teknik günlük aktarılmadı. Önceki kodu varsayma; Blender 4.2.0 ile uyumlu çözüm üret."
           fi
           if [ -n "${PREV_REPORT_B64:-}" ]; then
             export PREV_REPORT="$(printf '%s' "$PREV_REPORT_B64" | base64 --decode)"
@@ -142,6 +142,7 @@ jobs:
         id: render_script
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
+          TASK_PROMPT: ${{ inputs.prompt }}
         run: |
           set -euo pipefail
           mkdir -p output
@@ -166,12 +167,12 @@ jobs:
             } >> "$GITHUB_OUTPUT"
             cat "output/render_${{ inputs.iteration }}_error.txt"
           fi
-      - name: Upload render image
+      - name: Upload render, baked textures and game asset
         if: steps.render_script.outputs.ok == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: ai-render-${{ inputs.iteration }}
-          path: output/render_${{ inputs.iteration }}.png
+          path: output/
           if-no-files-found: error
           retention-days: 7
       - name: Upload render diagnostic
@@ -239,7 +240,7 @@ jobs:
               "pass": False,
               "score": 0,
               "issues": [issue],
-              "suggestedOperations": []
+              "suggestedOperations": ["Fix the Vision analysis failure and retry."]
           }, ensure_ascii=False) + "\n", encoding="utf-8")
           PY
           fi
