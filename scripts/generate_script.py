@@ -1,29 +1,100 @@
-import os, requests
+"""Generate one Blender scene script from a natural-language task.
 
-API = os.environ["DEEPSEEK_BASE_URL"]
-KEY = os.environ["DEEPSEEK_API_KEY"]
-TASK = os.environ.get("TASK_PROMPT", "Varsayılan sahneyi kur ve render al.")
+This file runs only in the API-enabled generation job. Its output is an
+artifact; it is never executed in this job.
+"""
+import ast
+import os
+import re
+from pathlib import Path
 
-system = (
-    "Sen Blender Python (bpy) uzmanısın. Sadece geçerli Python kodu döndür. "
-    "Render için: bpy.context.scene.render.filepath = '//output/render_01.png'; "
-    "bpy.ops.render.render(write_still=True)"
-)
+import requests
 
-r = requests.post(f"{API}/chat/completions", headers={
-    "Authorization": f"Bearer {KEY}", "Content-Type": "application/json"
-}, json={
-    "model": "deepseek-v4-pro",
-    "messages": [
-        {"role": "system", "content": system},
-        {"role": "user", "content": TASK},
-    ],
-    "temperature": 0.2,
-}, timeout=120)
-r.raise_for_status()
-code = r.json()["choices"][0]["message"]["content"]
-code = code.replace("```python", "").replace("```", "").strip()
 
-with open("render.py", "w") as f:
-    f.write(code)
-print("Wrote render.py")
+def api_base() -> str:
+    base = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com").strip().rstrip("/")
+    # Accept older secrets that include the OpenAI-compatible /v1 suffix.
+    if base.endswith("/v1"):
+        base = base[:-3]
+    return base
+
+
+def extract_code(text: str) -> str:
+    text = text.strip()
+    text = re.sub(r"^\s*```(?:python)?\s*", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"\s*```\s*$", "", text)
+    return text.strip()
+
+
+def main() -> None:
+    key = os.environ["DEEPSEEK_API_KEY"]
+    api = api_base()
+    task = os.environ.get("TASK_PROMPT", "Boş sahneye kırmızı bir küp ekle ve render al.").strip()
+    task = re.sub(r"^/render\s*", "", task, count=1).strip() or "Boş sahneye kırmızı bir küp ekle ve render al."
+
+    iteration = int(os.environ.get("ITERATION", "1"))
+    previous = os.environ.get("PREV_REPORT", "").strip()
+
+    system = (
+        "Sen Blender 4.2 Python (bpy) uzmanısın. Yalnızca çalıştırılabilir Python "
+        "kodu döndür; Markdown veya açıklama ekleme. Dosya bpy ile çalıştırılacak. "
+        "İlk import satırı 'import bpy' olmalı ve hemen ardından "
+        "bpy.ops.wm.read_factory_settings(use_empty=True) çağrılmalı. "
+        "Render çözünürlüğü görevde belirtileni kullanmalı; belirtilmemişse 512x512. "
+        "Çıktı yolu MUTLAKA 'output/render.png' olmalı ve betiğin son işlemi "
+        "bpy.ops.render.render(write_still=True) olmalı. "
+        "os, subprocess, socket, requests, urllib, pathlib gibi modülleri import etme; "
+        "dosya veya ağ işlemi yapma. Sadece Blender sahnesini oluştur ve render al."
+    )
+
+    user_message = f"Görev: {task}\nİterasyon: {iteration} / 3"
+    if previous:
+        user_message += (
+            "\n\nÖnceki render'ın vision raporu (JSON):\n"
+            + previous
+            + "\nBu rapordaki sorunları dikkate alarak sahneyi iyileştir. "
+              "Önceki başarılı özellikleri koru."
+        )
+
+    response = requests.post(
+        f"{api}/chat/completions",
+        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+        json={
+            "model": os.environ.get("DEEPSEEK_CODE_MODEL", "deepseek-v4-pro"),
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user_message},
+            ],
+            "temperature": 0.2,
+        },
+        timeout=180,
+    )
+    response.raise_for_status()
+    payload = response.json()
+    content = payload["choices"][0]["message"]["content"]
+    if not isinstance(content, str):
+        raise TypeError("DeepSeek code response content was not text.")
+
+    code = extract_code(content)
+    if not code:
+        raise ValueError("DeepSeek returned an empty Blender script.")
+
+    # Static validation only. The generated program is executed later in a
+    # separate, API-key-free GitHub Actions job.
+    ast.parse(code, filename="render.py")
+    required = (
+        "import bpy",
+        "bpy.ops.wm.read_factory_settings(use_empty=True)",
+        "output/render.png",
+        "bpy.ops.render.render(write_still=True)",
+    )
+    missing = [item for item in required if item not in code]
+    if missing:
+        raise ValueError("Generated script is missing required Blender statements: " + ", ".join(missing))
+
+    Path("render.py").write_text(code + "\n", encoding="utf-8")
+    print(f"Generated render.py for iteration {iteration} ({len(code)} chars).")
+
+
+if __name__ == "__main__":
+    main()
