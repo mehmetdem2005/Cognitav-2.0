@@ -28,7 +28,7 @@ RUN pip3 install --no-cache-dir -r /tmp/requirements.txt
 
 # MCP sunucusu ve addon
 WORKDIR /app
-COPY mcp_server.py entrypoint.sh /app/
+COPY mcp_server.py safe_executor.py entrypoint.sh /app/
 COPY addon/ /app/addon/
 RUN chmod +x /app/entrypoint.sh
 
