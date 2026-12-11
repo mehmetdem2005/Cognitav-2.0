@@ -34,6 +34,7 @@ def main() -> None:
     iteration = int(os.environ.get("ITERATION", "1"))
     previous_report = os.environ.get("PREV_REPORT", "").strip()[-3500:]
     previous_error = os.environ.get("PREV_ERROR", "").strip()[-4500:]
+    previous_script = os.environ.get("PREV_SCRIPT", "").strip()[-30000:]
 
     system = """Sen Blender 4.2.0 Python (bpy) uzmanısın. SADECE geçerli Python kodu döndür; Markdown/açıklama YOK.
 
@@ -77,6 +78,7 @@ Görev bir oyun varlığı, oyun modeli, game-ready asset, ağaç/bitki/karakter
 - Üretilen 3D varlığın render kamerası, çevre ışığı ve zeminle birlikte tek karede net görünmesini sağla.
 
 ÖNCEKİ İTERASYONLARDAN ÖĞRENME:
+- Önceki Blender kaynak kodu verildiyse yeni sahneyi sıfırdan kurma. Onu mevcut projenin gerçek kaynak dosyası olarak kabul et; başarılı geometriyi, oranları, materyalleri, UV/bake/export aşamalarını koruyup raporda istenen noktaları doğrudan değiştir. Tam ve çalıştırılabilir dosyayı geri döndür.
 - Önceki Vision raporundaki her issue ve suggestedOperations maddesini tek tek ele al.
 - Çözülmüş kusurları geri getirme. Sadece küçük kozmetik değişiklik yapıp aynı hataları bırakma.
 - Son rapor pass=false ise aynı sahne fikrini gerçekten geliştir; yeni geometri, materyal, UV/bake veya ışıklandırma değişiklikleri yap.
@@ -101,6 +103,17 @@ Görev bir oyun varlığı, oyun modeli, game-ready asset, ağaç/bitki/karakter
             + previous_report
             + "\nBu rapor senin kendi önceki çıktının değerlendirmesidir. Her issue ve suggestedOperations "
               "maddesini uygula; başarılı özellikleri koru. Yeni iterasyonda tüm sahneyi iyileştir."
+        )
+
+
+    if previous_script:
+        user_message += (
+            "\n\nÖNCEKİ İTERASYONUN GERÇEK BLENDER KAYNAK KODU (render.py):\n"
+            + previous_script
+            + "\n\nBu mevcut modelin gerçek kaynak dosyasıdır; sıfırdan yeni ağaç tasarlama. "
+              "Önceki geometriyi ve çalışan bake/export mantığını koru. Vision raporundaki görünür kusurları "
+              "ve teknik hata günlüğündeki sorunları BU KOD üzerinde düzelt. Tam dosyayı geri döndür; "
+              "kodun yalnızca değişen bölümünü verme."
         )
 
     response = requests.post(
