@@ -11,7 +11,7 @@ mkdir -p output
 case "$stage" in
   generate)
     : "${DEEPSEEK_API_KEY:?DEEPSEEK_API_KEY secret is required in generate job}"
-    : "${DEEPSEEK_BASE_URL:?DEEPSEEK_BASE_URL secret is required in generate job}"
+    export DEEPSEEK_BASE_URL="${DEEPSEEK_BASE_URL:-https://api.deepseek.com}"
     export ITERATION="$iteration"
     python3 scripts/generate_script.py
     python3 scripts/safe_check.py render.py
@@ -41,7 +41,7 @@ case "$stage" in
 
   vision)
     : "${DEEPSEEK_API_KEY:?DEEPSEEK_API_KEY secret is required in vision job}"
-    : "${DEEPSEEK_BASE_URL:?DEEPSEEK_BASE_URL secret is required in vision job}"
+    export DEEPSEEK_BASE_URL="${DEEPSEEK_BASE_URL:-https://api.deepseek.com}"
     image="output/render_${iteration}.png"
     python3 scripts/vision_feedback.py "$image" > "output/vision_${iteration}.json"
     python3 - "$iteration" <<'PY'
