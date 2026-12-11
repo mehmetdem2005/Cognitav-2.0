@@ -57,9 +57,9 @@ jobs:
       - name: Generate and statically validate script
         id: generate
         env:
-          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL || 'https://api.deepseek.com' }}
-          DEEPSEEK_CODE_MODEL: deepseek-flash
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_BASE_URL: ${{ secrets.OPENAI_BASE_URL || 'https://api.openai.com/v1' }}
+          OPENAI_CODE_MODEL: gpt-4.1
           TASK_PROMPT: ${{ inputs.prompt }}
           ITERATION: ${{ inputs.iteration }}
           PREV_ERROR_B64: ${{ inputs.prev_error_b64 }}
@@ -226,9 +226,9 @@ jobs:
       - name: Analyze render
         id: analyze
         env:
-          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL || 'https://api.deepseek.com' }}
-          DEEPSEEK_VISION_MODEL: deepseek-flash
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_BASE_URL: ${{ secrets.OPENAI_BASE_URL || 'https://api.openai.com/v1' }}
+          OPENAI_VISION_MODEL: gpt-4.1
           TASK_PROMPT: ${{ inputs.prompt }}
         run: |
           set -euo pipefail
