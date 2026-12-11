@@ -1,0 +1,118 @@
+name: Blender Smoke Test
+
+on:
+  workflow_dispatch:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: blender-smoke-${{ github.event.issue.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  render:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (
+        github.event_name == 'issue_comment' &&
+        github.event.issue.pull_request == null &&
+        github.event.comment.user.login == github.repository_owner &&
+        startsWith(github.event.comment.body, '/smoke')
+      )
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Blender dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb wget xz-utils libxi6 libxrender1 libxxf86vm1 libxfixes3 libgl1 libglu1-mesa
+
+      - name: Download Blender 4.2.0
+        run: |
+          set -euo pipefail
+          wget -q https://download.blender.org/release/Blender4.2/blender-4.2.0-linux-x64.tar.xz
+          tar -xf blender-4.2.0-linux-x64.tar.xz
+          echo "$PWD/blender-4.2.0-linux-x64" >> "$GITHUB_PATH"
+
+      - name: Render red cube
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          cat > smoke.py <<'PY'
+          import bpy
+          import os
+
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+
+          bpy.ops.mesh.primitive_cube_add(size=2)
+          cube = bpy.context.active_object
+
+          material = bpy.data.materials.new(name="SmokeTestRed")
+          material.use_nodes = True
+          principled = material.node_tree.nodes.get("Principled BSDF")
+          principled.inputs["Base Color"].default_value = (1.0, 0.0, 0.0, 1.0)
+          principled.inputs["Roughness"].default_value = 0.45
+          cube.data.materials.append(material)
+
+          bpy.ops.object.light_add(type="SUN", location=(4, -4, 6))
+          sun = bpy.context.active_object
+          sun.data.energy = 3.0
+          sun.rotation_euler = (0.35, -0.45, -0.35)
+
+          bpy.ops.object.camera_add(location=(7, -7, 5))
+          camera = bpy.context.active_object
+          camera.rotation_euler = (1.1, 0.0, 0.785)
+          camera.data.lens = 50
+          bpy.context.scene.camera = camera
+
+          scene = bpy.context.scene
+          scene.render.engine = "BLENDER_EEVEE_NEXT"
+          scene.render.resolution_x = 512
+          scene.render.resolution_y = 512
+          scene.render.resolution_percentage = 100
+          scene.render.image_settings.file_format = "PNG"
+          scene.render.filepath = os.path.abspath("output/smoke.png")
+
+          bpy.ops.render.render(write_still=True)
+
+          if not os.path.isfile("output/smoke.png"):
+              raise RuntimeError("Render output was not created")
+          if os.path.getsize("output/smoke.png") < 1000:
+              raise RuntimeError("Render output is unexpectedly small")
+          print("SMOKE_RENDER_OK", os.path.abspath("output/smoke.png"))
+          PY
+
+          xvfb-run -a blender --background --factory-startup --python smoke.py
+
+      - name: Upload render artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-render
+          path: output/smoke.png
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Comment result
+        if: success() && github.event_name == 'issue_comment'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            await github.rest.issues.createComment({
+              ...context.repo,
+              issue_number: context.issue.number,
+              body: `✅ Blender 4.2.0 successfully rendered the red-cube smoke test.\n\n[Open the Actions run and download the \`smoke-render\` artifact](${runUrl}).`
+            });
