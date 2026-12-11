@@ -63,8 +63,8 @@ GENEL GÖRSEL KALİTE:
 OYUN VARLIĞI / GAME-READY ASSET KURALI:
 Görev bir oyun varlığı, oyun modeli, game-ready asset, ağaç/bitki/karakter/nesne modeli veya açık dünya asset'i istiyorsa:
 - Tek PNG ile yetinme. Gerçek 3D mesh üret, anlamlı adlandır, origin ve ölçeği tutarlı ayarla.
-- Gövde, kök, dallar ve yapraklar dahil bütün model parçalarının UV adaları çakışmamalı. Tercihen tüm varlığı materyal slotlarını koruyarak tek bir mesh objesinde birleştir, sonra tüm geometriyi tek 0–1 UV atlasına unwrap et. Farklı nesneleri aynı texture atlasına ayrı ayrı smart_project edip üst üste bake etme. Export edilen GLB içinde TEXCOORD_0 UV kanalı bulunmalı.
-- Fiziksel tabanlı Principled BSDF materyalleri kur; Base Color, Roughness ve Normal bağlantıları gerçek texture image node'larına bağlansın.
+- ZORUNLU: Gövde, kök, dallar ve yapraklar dahil bütün ağaç parçalarını materyal slotlarını koruyarak TEK bir Tree mesh objesinde birleştir. Birleştirmeyi bake'den önce yap. Ardından tüm geometriyi TEK 0–1 UV atlasına unwrap et ve UV adalarının çakışmadığını garanti et. Farklı nesneleri aynı texture atlasına ayrı ayrı smart_project edip üst üste bake etmek YASAK. Export edilen GLB içinde TEXCOORD_0 UV kanalı bulunmalı.
+- Fiziksel tabanlı Principled BSDF materyalleri kur; Base Color, Roughness, Normal ve Ambient Occlusion haritaları gerçek texture image node'larına bağlansın. AO haritasını GLB'de de occlusionTexture olarak dışa aktar.
 - Procedural malzemeleri yalnızca viewport'ta bırakma: onları texture image'larına BAKE et. En az 2048x2048 çözünürlükte şu haritaları kaydet:
   output/basecolor.png
   output/normal.png
@@ -176,6 +176,7 @@ Görev bir oyun varlığı, oyun modeli, game-ready asset, ağaç/bitki/karakter
             "roughness map": "output/roughness.png" in code,
             "AO map": "output/ao.png" in code,
             "saved texture images": ".save()" in code,
+            "single-mesh join": "bpy.ops.object.join" in code,
         }
         missing = [name for name, present in required_code.items() if not present]
         if missing:
