@@ -10,7 +10,7 @@ import requests
 
 
 def api_base() -> str:
-    base = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com").strip().rstrip("/")
+    base = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1").strip().rstrip("/")
     if base.endswith("/v1"):
         base = base[:-3]
     return base
@@ -62,7 +62,7 @@ def main() -> None:
     if not image_path.is_file():
         raise FileNotFoundError(f"Render image not found: {image_path}")
 
-    key = os.environ["DEEPSEEK_API_KEY"]
+    key = os.environ["OPENAI_API_KEY"]
     image_data = base64.b64encode(image_path.read_bytes()).decode("ascii")
     prompt = (
         "Inspect the Blender render against the exact user request. Return JSON only with schema "
@@ -88,9 +88,8 @@ def main() -> None:
         f"{api_base()}/chat/completions",
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
         json={
-            "model": os.environ.get("DEEPSEEK_VISION_MODEL", "deepseek-flash"),
-            "thinking": {"type": "disabled"},
-            "max_tokens": 800,
+            "model": os.environ.get("OPENAI_VISION_MODEL", "gpt-4.1"),
+            "max_completion_tokens": 800,
             "messages": [{
                 "role": "user",
                 "content": [
