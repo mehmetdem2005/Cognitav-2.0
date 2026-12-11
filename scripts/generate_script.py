@@ -33,8 +33,8 @@ def main() -> None:
     task = re.sub(r"^/render\s*", "", task, count=1).strip() or "Boş sahneye kırmızı bir küp ekle ve render al."
 
     iteration = int(os.environ.get("ITERATION", "1"))
-    previous_report = os.environ.get("PREV_REPORT", "").strip()[-8000:]
-    previous_error = os.environ.get("PREV_ERROR", "").strip()[-10000:]
+    previous_report = os.environ.get("PREV_REPORT", "").strip()[-2500:]
+    previous_error = os.environ.get("PREV_ERROR", "").strip()[-3500:]
 
     system = """Sen Blender 4.2.0 Python (bpy) uzmanısın. SADECE geçerli Python kodu döndür; Markdown/açıklama YOK.
 
@@ -92,7 +92,9 @@ SAHNE KURALLARI:
         f"{api}/chat/completions",
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
         json={
-            "model": os.environ.get("DEEPSEEK_CODE_MODEL", "deepseek-v4-pro"),
+            "model": os.environ.get("DEEPSEEK_CODE_MODEL", "deepseek-flash"),
+            "thinking": {"type": "disabled"},
+            "max_tokens": 4500,
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": user_message},
