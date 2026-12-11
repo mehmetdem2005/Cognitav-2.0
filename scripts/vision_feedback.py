@@ -84,6 +84,8 @@ def main() -> None:
         json={
             # DeepSeek V4.1 Flash is the current multimodal vision model.
             "model": os.environ.get("DEEPSEEK_VISION_MODEL", "deepseek-flash"),
+            "thinking": {"type": "disabled"},
+            "max_tokens": 350,
             "messages": [{
                 "role": "user",
                 "content": [
