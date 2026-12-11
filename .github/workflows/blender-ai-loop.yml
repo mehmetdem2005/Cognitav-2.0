@@ -43,7 +43,7 @@ jobs:
       - name: Generate and statically check script
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL }}
+          DEEPSEEK_BASE_URL: https://api.deepseek.com
           DEEPSEEK_CODE_MODEL: deepseek-v4-pro
           TASK_PROMPT: ${{ github.event_name == 'workflow_dispatch' && inputs.prompt || github.event.comment.body }}
           ITERATION: "1"
@@ -114,7 +114,7 @@ jobs:
       - name: Analyze render
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL }}
+          DEEPSEEK_BASE_URL: https://api.deepseek.com
           DEEPSEEK_VISION_MODEL: deepseek-flash
           TASK_PROMPT: ${{ github.event_name == 'workflow_dispatch' && inputs.prompt || github.event.comment.body }}
         run: bash scripts/orchestrate.sh vision 1
@@ -153,7 +153,7 @@ jobs:
       - name: Generate improved script
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL }}
+          DEEPSEEK_BASE_URL: https://api.deepseek.com
           DEEPSEEK_CODE_MODEL: deepseek-v4-pro
           TASK_PROMPT: ${{ github.event_name == 'workflow_dispatch' && inputs.prompt || github.event.comment.body }}
           ITERATION: "2"
@@ -226,7 +226,7 @@ jobs:
       - name: Analyze render
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL }}
+          DEEPSEEK_BASE_URL: https://api.deepseek.com
           DEEPSEEK_VISION_MODEL: deepseek-flash
           TASK_PROMPT: ${{ github.event_name == 'workflow_dispatch' && inputs.prompt || github.event.comment.body }}
         run: bash scripts/orchestrate.sh vision 2
@@ -265,7 +265,7 @@ jobs:
       - name: Generate improved script
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL }}
+          DEEPSEEK_BASE_URL: https://api.deepseek.com
           DEEPSEEK_CODE_MODEL: deepseek-v4-pro
           TASK_PROMPT: ${{ github.event_name == 'workflow_dispatch' && inputs.prompt || github.event.comment.body }}
           ITERATION: "3"
@@ -338,7 +338,7 @@ jobs:
       - name: Analyze render
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL }}
+          DEEPSEEK_BASE_URL: https://api.deepseek.com
           DEEPSEEK_VISION_MODEL: deepseek-flash
           TASK_PROMPT: ${{ github.event_name == 'workflow_dispatch' && inputs.prompt || github.event.comment.body }}
         run: bash scripts/orchestrate.sh vision 3
