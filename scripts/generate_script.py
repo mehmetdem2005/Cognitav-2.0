@@ -48,7 +48,7 @@ def main() -> None:
         "bpy.ops.render.render(write_still=True) olmalı. "
         "os, subprocess, socket, requests, urllib, pathlib gibi modülleri import etme; "
         "dosya veya ağ işlemi yapma. İş akışı render.py çalıştırılmadan önce output klasörünü oluşturur; "
-        "bpy.path.ensure_dir çağırma. Sadece Blender sahnesini oluştur ve render al."
+        "bpy.path.ensure_dir çağırma. cycles preferences içindeki compute_device_type alanına CPU atama; CPU seçimi yalnızca scene.cycles.device = 'CPU' ile yapılır. ""Sadece Blender sahnesini oluştur ve render al."
     )
 
     user_message = f"Görev: {task}\nİterasyon: {iteration} / 3"
@@ -108,11 +108,17 @@ def main() -> None:
     )
     code = code.replace(render_call, cycles_setup + render_call, 1)
 
-    # Blender 4.2 has no bpy.path.ensure_dir; the render workflow creates
-    # the output directory before Blender starts. Remove this invalid call
-    # when the model hallucinates it.
+    # Remove Blender API mistakes that are known to crash headless Cycles.
+    # Blender creates the output folder in the render workflow; bpy.path.ensure_dir
+    # is not a Blender 4.2 API. CPU is selected on scene.cycles.device, not on
+    # the hardware preference enum.
     code = re.sub(
-        r"(?m)^\\s*bpy\\.path\\.ensure_dir\\([^\\n]*\\)\\s*$",
+        r"""(?m)^\s*.*compute_device_type\s*=\s*['"]CPU['"].*\n?""",
+        "# removed unsupported CPU device preference assignment\n",
+        code,
+    )
+    code = re.sub(
+        r"(?m)^\s*bpy\.path\.ensure_dir\([^\n]*\)\s*$",
         "# output directory is pre-created by the render workflow",
         code,
     )
