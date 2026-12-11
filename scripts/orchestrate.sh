@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Stage runner used by separate GitHub Actions jobs.
-# API-enabled jobs call "generate" or "vision". The "render" stage is run
-# in a different job with no DeepSeek secrets or write permissions.
+# API-enabled jobs call "generate" or "vision". The render stage has no API secrets.
 set -euo pipefail
 
 stage="${1:-}"
@@ -77,7 +76,66 @@ PY
       cat "$error_path" >&2 || true
       exit 1
     fi
-    echo "Render completed and image validation passed: $image_path"
+
+    task_lower="${TASK_PROMPT:-}"
+    task_lower="${task_lower,,}"
+    if [[ "$task_lower" == *"game-ready asset"* || "$task_lower" == *"game ready asset"* ]]; then
+      echo "Validating UV-mapped GLB and baked PBR texture deliverables..."
+      if ! python3 - <<'PY'
+import json
+import struct
+from pathlib import Path
+from PIL import Image
+
+root = Path("output")
+required = [
+    "game_asset.glb",
+    "basecolor.png",
+    "normal.png",
+    "roughness.png",
+    "ao.png",
+]
+missing = [name for name in required if not (root / name).is_file() or (root / name).stat().st_size == 0]
+if missing:
+    raise SystemExit("Missing game-ready deliverables: " + ", ".join(missing))
+
+glb = (root / "game_asset.glb").read_bytes()
+if len(glb) < 20 or glb[:4] != b"glTF":
+    raise SystemExit("game_asset.glb is not a valid GLB container.")
+version, total_length = struct.unpack_from("<II", glb, 4)
+if version != 2 or total_length != len(glb):
+    raise SystemExit("GLB header/version/length validation failed.")
+json_length, json_type = struct.unpack_from("<II", glb, 12)
+if json_type != 0x4E4F534A:
+    raise SystemExit("GLB JSON chunk is missing.")
+doc = json.loads(glb[20:20 + json_length].decode("utf-8").rstrip(" \t\r\n\0"))
+meshes = doc.get("meshes", [])
+if not meshes:
+    raise SystemExit("GLB contains no mesh geometry.")
+if not doc.get("materials") or not doc.get("textures"):
+    raise SystemExit("GLB must contain PBR materials and embedded textures.")
+has_uv = any(
+    "TEXCOORD_0" in primitive.get("attributes", {})
+    for mesh in meshes
+    for primitive in mesh.get("primitives", [])
+)
+if not has_uv:
+    raise SystemExit("GLB mesh has no TEXCOORD_0 UV channel.")
+for name in required[1:]:
+    with Image.open(root / name) as image:
+        image.verify()
+    with Image.open(root / name) as image:
+        if image.width < 1024 or image.height < 1024:
+            raise SystemExit(f"{name} must be at least 1024x1024; got {image.size}.")
+print("GLB mesh, UVs, PBR materials, embedded textures and four baked PNG maps validated.")
+PY
+      then
+        echo "GAME_ASSET_VALIDATION_FAILED: GLB/UV/baked PBR map checks did not pass." > "$error_path"
+        cat "$error_path" >&2
+        exit 1
+      fi
+    fi
+    echo "Render completed and required output validation passed: $image_path"
     ;;
 
   vision)
@@ -111,10 +169,9 @@ lines = ["## Blender AI Loop — sonuç özeti", ""]
 any_render = False
 passed_at = None
 
-for i in range(1, 4):
+for i in range(1, 7):
     report_path = next(root.glob(f"**/vision_{i}.json"), None) if root.exists() else None
     render_path = next(root.glob(f"**/render_{i}.png"), None) if root.exists() else None
-
     lines.append(f"### İterasyon {i}")
     error_path = next(root.glob(f"**/render_{i}_error.txt"), None) if root.exists() else None
     generate_error_path = next(root.glob(f"**/generate_{i}_error.txt"), None) if root.exists() else None
@@ -131,8 +188,8 @@ for i in range(1, 4):
     elif error_path:
         any_render = True
         detail = error_path.read_text(encoding="utf-8").strip()
-        lines.append("- Render: üretildi ancak doğrulama nedeniyle reddedildi.")
-        lines.append(f"- Render hatası: **{detail[-2500:]}**")
+        lines.append("- Render/asset doğrulama: **başarısız**")
+        lines.append(f"- Hata: **{detail[-2500:]}**")
     else:
         lines.append("- Render: üretilmedi (işlem başarısız veya bu iterasyon atlandı).")
 
@@ -148,13 +205,13 @@ for i in range(1, 4):
         except Exception as exc:
             lines.append(f"- Vision raporu okunamadı: {exc}")
     else:
-        lines.append("- Vision: rapor yok (iterasyon tamamlanmadı).")
+        lines.append("- Vision: rapor yok (render/analiz tamamlanmadı veya iterasyon atlandı).")
     lines.append("")
 
 if passed_at is not None:
-    lines.append(f"✅ **PASSED — iterasyon {passed_at}**")
+    lines.append(f"✅ **PASSED — iterasyon {passed_at}; sonraki iterasyonlar otomatik atlandı.**")
 elif any_render:
-    lines.append("⚠️ Üç iterasyonda PASS alınamadı veya vision aşaması tamamlanamadı.")
+    lines.append("⚠️ **6 iterasyona kadar çalışıldı; PASS alınamadı veya bir aşama tamamlanamadı.**")
 else:
     lines.append("❌ Render üretilemedi. Actions iş adımlarının loglarını kontrol et.")
 
