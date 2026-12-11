@@ -53,7 +53,7 @@ try:
         print(f"Average brightness: {mean_brightness:.1f}/255")
         if mean_brightness < 5:
             message = f"BLACK_IMAGE: mean brightness {mean_brightness:.1f}/255 (minimum allowed: 5.0)"
-            error_path.write_text(message + "\\n", encoding="utf-8")
+            error_path.write_text(message + "\n", encoding="utf-8")
             print(message, file=sys.stderr)
             raise SystemExit(1)
     error_path.unlink(missing_ok=True)
@@ -61,7 +61,7 @@ except SystemExit:
     raise
 except Exception as exc:
     message = f"IMAGE_VALIDATION_ERROR: {type(exc).__name__}: {exc}"
-    error_path.write_text(message + "\\n", encoding="utf-8")
+    error_path.write_text(message + "\n", encoding="utf-8")
     print(message, file=sys.stderr)
     raise SystemExit(2)
 PY
