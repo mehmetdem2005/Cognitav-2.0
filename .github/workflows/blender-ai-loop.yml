@@ -84,6 +84,7 @@ jobs:
       prompt: ${{ needs.check.outputs.prompt }}
       prev_error_b64: ${{ needs.iter1.outputs.error_b64 }}
       prev_report_b64: ${{ needs.iter1.outputs.vision_b64 }}
+      prev_script_b64: ${{ needs.iter1.outputs.script_b64 }}
     secrets: inherit
 
   iter3:
@@ -96,6 +97,7 @@ jobs:
       prompt: ${{ needs.check.outputs.prompt }}
       prev_error_b64: ${{ needs.iter2.outputs.error_b64 }}
       prev_report_b64: ${{ needs.iter2.outputs.vision_b64 || needs.iter1.outputs.vision_b64 }}
+      prev_script_b64: ${{ needs.iter2.outputs.script_b64 || needs.iter1.outputs.script_b64 }}
     secrets: inherit
 
   iter4:
@@ -108,6 +110,7 @@ jobs:
       prompt: ${{ needs.check.outputs.prompt }}
       prev_error_b64: ${{ needs.iter3.outputs.error_b64 }}
       prev_report_b64: ${{ needs.iter3.outputs.vision_b64 || needs.iter2.outputs.vision_b64 || needs.iter1.outputs.vision_b64 }}
+      prev_script_b64: ${{ needs.iter3.outputs.script_b64 || needs.iter2.outputs.script_b64 || needs.iter1.outputs.script_b64 }}
     secrets: inherit
 
   iter5:
@@ -120,6 +123,7 @@ jobs:
       prompt: ${{ needs.check.outputs.prompt }}
       prev_error_b64: ${{ needs.iter4.outputs.error_b64 }}
       prev_report_b64: ${{ needs.iter4.outputs.vision_b64 || needs.iter3.outputs.vision_b64 || needs.iter2.outputs.vision_b64 || needs.iter1.outputs.vision_b64 }}
+      prev_script_b64: ${{ needs.iter4.outputs.script_b64 || needs.iter3.outputs.script_b64 || needs.iter2.outputs.script_b64 || needs.iter1.outputs.script_b64 }}
     secrets: inherit
 
   iter6:
@@ -132,6 +136,7 @@ jobs:
       prompt: ${{ needs.check.outputs.prompt }}
       prev_error_b64: ${{ needs.iter5.outputs.error_b64 }}
       prev_report_b64: ${{ needs.iter5.outputs.vision_b64 || needs.iter4.outputs.vision_b64 || needs.iter3.outputs.vision_b64 || needs.iter2.outputs.vision_b64 || needs.iter1.outputs.vision_b64 }}
+      prev_script_b64: ${{ needs.iter5.outputs.script_b64 || needs.iter4.outputs.script_b64 || needs.iter3.outputs.script_b64 || needs.iter2.outputs.script_b64 || needs.iter1.outputs.script_b64 }}
     secrets: inherit
 
   report:
