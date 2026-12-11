@@ -1,0 +1,410 @@
+name: Blender AI Loop
+
+on:
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      prompt:
+        description: "Render açıklaması"
+        required: true
+        default: "Boş sahneye kırmızı bir küp ekle, yandan ışık gelsin, 512x512 render al"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blender-ai-${{ github.event.issue.number || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  generate_1:
+    name: Generate script 1 (API key)
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (
+        github.event_name == 'issue_comment' &&
+        github.event.issue.pull_request == null &&
+        github.event.comment.user.login == github.repository_owner &&
+        startsWith(github.event.comment.body, '/render')
+      )
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install API client
+        run: python -m pip install requests
+      - name: Generate and statically check script
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL }}
+          DEEPSEEK_CODE_MODEL: deepseek-v4-pro
+          TASK_PROMPT: ${{ github.event_name == 'workflow_dispatch' && inputs.prompt || github.event.comment.body }}
+          ITERATION: "1"
+        run: bash scripts/orchestrate.sh generate 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ai-script-1
+          path: render.py
+          if-no-files-found: error
+          retention-days: 7
+
+  render_1:
+    name: Render 1 (no API key)
+    needs: generate_1
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ai-script-1
+          path: .
+      - name: Install Blender dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb wget xz-utils libxi6 libxrender1 libxxf86vm1 libxfixes3 libgl1 libegl1 libegl-mesa0 libgbm1 libglu1-mesa
+      - name: Download Blender 4.2.0
+        run: |
+          set -euo pipefail
+          wget -q https://download.blender.org/release/Blender4.2/blender-4.2.0-linux-x64.tar.xz
+          tar -xf blender-4.2.0-linux-x64.tar.xz
+          echo "$PWD/blender-4.2.0-linux-x64" >> "$GITHUB_PATH"
+      - name: Execute generated script without secrets
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: bash scripts/orchestrate.sh render 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ai-render-1
+          path: output/render_1.png
+          if-no-files-found: error
+          retention-days: 7
+
+  vision_1:
+    name: Vision 1 (API key)
+    needs: render_1
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      pass: ${{ steps.read_report.outputs.pass }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install API client
+        run: python -m pip install requests
+      - uses: actions/download-artifact@v4
+        with:
+          name: ai-render-1
+          path: output
+      - name: Analyze render
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL }}
+          DEEPSEEK_VISION_MODEL: deepseek-flash
+          TASK_PROMPT: ${{ github.event_name == 'workflow_dispatch' && inputs.prompt || github.event.comment.body }}
+        run: bash scripts/orchestrate.sh vision 1
+      - id: read_report
+        name: Export pass result
+        run: |
+          value=$(python -c "import json; print(str(json.load(open('output/vision_1.json'))['pass']).lower())")
+          echo "pass=$value" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ai-vision-1
+          path: output/vision_1.json
+          if-no-files-found: error
+          retention-days: 7
+
+  generate_2:
+    name: Generate script 2 (API key)
+    needs: vision_1
+    if: needs.vision_1.outputs.pass != 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install API client
+        run: python -m pip install requests
+      - uses: actions/download-artifact@v4
+        with:
+          name: ai-vision-1
+          path: reports
+      - name: Generate improved script
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL }}
+          DEEPSEEK_CODE_MODEL: deepseek-v4-pro
+          TASK_PROMPT: ${{ github.event_name == 'workflow_dispatch' && inputs.prompt || github.event.comment.body }}
+          ITERATION: "2"
+        run: |
+          export PREV_REPORT="$(cat reports/vision_1.json)"
+          bash scripts/orchestrate.sh generate 2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ai-script-2
+          path: render.py
+          if-no-files-found: error
+          retention-days: 7
+
+  render_2:
+    name: Render 2 (no API key)
+    needs: generate_2
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ai-script-2
+          path: .
+      - name: Install Blender dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb wget xz-utils libxi6 libxrender1 libxxf86vm1 libxfixes3 libgl1 libegl1 libegl-mesa0 libgbm1 libglu1-mesa
+      - name: Download Blender 4.2.0
+        run: |
+          set -euo pipefail
+          wget -q https://download.blender.org/release/Blender4.2/blender-4.2.0-linux-x64.tar.xz
+          tar -xf blender-4.2.0-linux-x64.tar.xz
+          echo "$PWD/blender-4.2.0-linux-x64" >> "$GITHUB_PATH"
+      - name: Execute generated script without secrets
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: bash scripts/orchestrate.sh render 2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ai-render-2
+          path: output/render_2.png
+          if-no-files-found: error
+          retention-days: 7
+
+  vision_2:
+    name: Vision 2 (API key)
+    needs: render_2
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      pass: ${{ steps.read_report.outputs.pass }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install API client
+        run: python -m pip install requests
+      - uses: actions/download-artifact@v4
+        with:
+          name: ai-render-2
+          path: output
+      - name: Analyze render
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL }}
+          DEEPSEEK_VISION_MODEL: deepseek-flash
+          TASK_PROMPT: ${{ github.event_name == 'workflow_dispatch' && inputs.prompt || github.event.comment.body }}
+        run: bash scripts/orchestrate.sh vision 2
+      - id: read_report
+        name: Export pass result
+        run: |
+          value=$(python -c "import json; print(str(json.load(open('output/vision_2.json'))['pass']).lower())")
+          echo "pass=$value" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ai-vision-2
+          path: output/vision_2.json
+          if-no-files-found: error
+          retention-days: 7
+
+  generate_3:
+    name: Generate script 3 (API key)
+    needs: vision_2
+    if: needs.vision_2.outputs.pass != 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install API client
+        run: python -m pip install requests
+      - uses: actions/download-artifact@v4
+        with:
+          name: ai-vision-2
+          path: reports
+      - name: Generate improved script
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL }}
+          DEEPSEEK_CODE_MODEL: deepseek-v4-pro
+          TASK_PROMPT: ${{ github.event_name == 'workflow_dispatch' && inputs.prompt || github.event.comment.body }}
+          ITERATION: "3"
+        run: |
+          export PREV_REPORT="$(cat reports/vision_2.json)"
+          bash scripts/orchestrate.sh generate 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ai-script-3
+          path: render.py
+          if-no-files-found: error
+          retention-days: 7
+
+  render_3:
+    name: Render 3 (no API key)
+    needs: generate_3
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ai-script-3
+          path: .
+      - name: Install Blender dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb wget xz-utils libxi6 libxrender1 libxxf86vm1 libxfixes3 libgl1 libegl1 libegl-mesa0 libgbm1 libglu1-mesa
+      - name: Download Blender 4.2.0
+        run: |
+          set -euo pipefail
+          wget -q https://download.blender.org/release/Blender4.2/blender-4.2.0-linux-x64.tar.xz
+          tar -xf blender-4.2.0-linux-x64.tar.xz
+          echo "$PWD/blender-4.2.0-linux-x64" >> "$GITHUB_PATH"
+      - name: Execute generated script without secrets
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: bash scripts/orchestrate.sh render 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ai-render-3
+          path: output/render_3.png
+          if-no-files-found: error
+          retention-days: 7
+
+  vision_3:
+    name: Vision 3 (API key)
+    needs: render_3
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      pass: ${{ steps.read_report.outputs.pass }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install API client
+        run: python -m pip install requests
+      - uses: actions/download-artifact@v4
+        with:
+          name: ai-render-3
+          path: output
+      - name: Analyze render
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL }}
+          DEEPSEEK_VISION_MODEL: deepseek-flash
+          TASK_PROMPT: ${{ github.event_name == 'workflow_dispatch' && inputs.prompt || github.event.comment.body }}
+        run: bash scripts/orchestrate.sh vision 3
+      - id: read_report
+        name: Export pass result
+        run: |
+          value=$(python -c "import json; print(str(json.load(open('output/vision_3.json'))['pass']).lower())")
+          echo "pass=$value" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ai-vision-3
+          path: output/vision_3.json
+          if-no-files-found: error
+          retention-days: 7
+
+  report:
+    name: Publish loop summary
+    if: always()
+    needs:
+      - generate_1
+      - render_1
+      - vision_1
+      - generate_2
+      - render_2
+      - vision_2
+      - generate_3
+      - render_3
+      - vision_3
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download all available artifacts
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: ai-*
+          path: collected
+          merge-multiple: false
+      - name: Build summary
+        run: bash scripts/orchestrate.sh summarize collected output/summary.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ai-loop-results
+          path: |
+            output/summary.md
+            collected/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Comment summary on Issue
+        if: always() && github.event_name == 'issue_comment'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const summary = fs.existsSync('output/summary.md')
+              ? fs.readFileSync('output/summary.md', 'utf8')
+              : 'Pipeline completed without a summary file.';
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            await github.rest.issues.createComment({
+              ...context.repo,
+              issue_number: context.issue.number,
+              body: '## 🤖 Blender AI Loop\n\n' + summary +
+                `\n\n[Actions run and artifacts](${runUrl})`
+            });
