@@ -1,0 +1,98 @@
+services:
+  - type: web
+    name: blender-ai-studio-web
+    runtime: docker
+    region: frankfurt
+    plan: free
+    dockerfilePath: ./deploy/LibreChat.Dockerfile
+    dockerContext: .
+    healthCheckPath: /
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: HOST
+        value: "0.0.0.0"
+      - key: CONFIG_PATH
+        value: /app/librechat.yaml
+      - key: DEEPSEEK_BASE_URL
+        value: https://api.deepseek.com/v1
+      - key: DEEPSEEK_API_KEY
+        sync: false
+      - key: GITHUB_TOKEN
+        sync: false
+      - key: MONGO_URI
+        sync: false
+      - key: MEILI_HOST
+        sync: false
+      - key: BLENDER_MCP_URL
+        sync: false
+      - key: CREDS_KEY
+        generateValue: true
+      - key: CREDS_IV
+        generateValue: true
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: MEILI_MASTER_KEY
+        generateValue: true
+
+  - type: pserv
+    name: blender-ai-studio-mongo
+    runtime: image
+    image:
+      url: mongo:7
+    region: frankfurt
+    plan: 0.5c-512mb
+    disk:
+      name: mongo-data
+      mountPath: /data/db
+      sizeGB: 1
+
+  - type: pserv
+    name: blender-ai-studio-meilisearch
+    runtime: image
+    image:
+      url: getmeili/meilisearch:v1.9
+    region: frankfurt
+    plan: 0.5c-512mb
+    disk:
+      name: meili-data
+      mountPath: /meili_data
+      sizeGB: 1
+    envVars:
+      - key: MEILI_MASTER_KEY
+        fromService:
+          type: web
+          name: blender-ai-studio-web
+          envVarKey: MEILI_MASTER_KEY
+      - key: MEILI_NO_ANALYTICS
+        value: "true"
+
+  - type: pserv
+    name: blender-ai-studio-blender
+    runtime: docker
+    region: frankfurt
+    plan: 2c-4g
+    dockerfilePath: ./blender/Dockerfile
+    dockerContext: ./blender
+    disk:
+      name: blender-workspace
+      mountPath: /workspace
+      sizeGB: 5
+    envVars:
+      - key: MCP_PORT
+        value: "9876"
+
+  - type: pserv
+    name: blender-ai-studio-adapter
+    runtime: docker
+    region: frankfurt
+    plan: 0.5c-512mb
+    dockerfilePath: ./scripts/Dockerfile
+    dockerContext: ./scripts
+    envVars:
+      - key: MCP_ADAPTER_PORT
+        value: "9878"
+      - key: BLENDER_MCP_URL
+        sync: false
