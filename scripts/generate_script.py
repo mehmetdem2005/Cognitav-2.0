@@ -41,6 +41,9 @@ def main() -> None:
         "İlk import satırı 'import bpy' olmalı ve hemen ardından "
         "bpy.ops.wm.read_factory_settings(use_empty=True) çağrılmalı. "
         "Render çözünürlüğü görevde belirtileni kullanmalı; belirtilmemişse 512x512. "
+        "Render motoru MUTLAKA CYCLES olmalı; GPU kullanma, CPU cihazını seç ve 64 sample ayarla. "
+        "Kamerayı istenen nesneyi net görecek şekilde konuya yönelt; gerekli ışıkları ekle. "
+        "PNG formatını ve çözünürlük yüzdesini 100 olarak ayarla. "
         "Çıktı yolu MUTLAKA 'output/render.png' olmalı ve betiğin son işlemi "
         "bpy.ops.render.render(write_still=True) olmalı. "
         "os, subprocess, socket, requests, urllib, pathlib gibi modülleri import etme; "
@@ -79,20 +82,35 @@ def main() -> None:
     if not code:
         raise ValueError("DeepSeek returned an empty Blender script.")
 
-    # Static validation only. The generated program is executed later in a
-    # separate, API-key-free GitHub Actions job.
-    ast.parse(code, filename="render.py")
+    # Enforce CPU Cycles immediately before the single final render call.
+    # This is applied by our trusted wrapper, not left to the generated script.
+    render_call = "bpy.ops.render.render(write_still=True)"
+    if code.count(render_call) != 1:
+        raise ValueError("Generated script must contain exactly one final render call.")
+
     required = (
         "import bpy",
         "bpy.ops.wm.read_factory_settings(use_empty=True)",
         "output/render.png",
-        "bpy.ops.render.render(write_still=True)",
+        render_call,
     )
     missing = [item for item in required if item not in code]
     if missing:
         raise ValueError("Generated script is missing required Blender statements: " + ", ".join(missing))
 
-    Path("render.py").write_text(code + "\n", encoding="utf-8")
+    cycles_setup = (
+        "bpy.context.scene.render.engine = 'CYCLES'\\n"
+        "bpy.context.scene.cycles.samples = 64\\n"
+        "bpy.context.scene.cycles.device = 'CPU'\\n"
+        "bpy.context.scene.render.image_settings.file_format = 'PNG'\\n"
+        "bpy.context.scene.render.resolution_percentage = 100\\n"
+    )
+    code = code.replace(render_call, cycles_setup + render_call, 1)
+
+    # Static validation only. The generated program is executed later in a
+    # separate, API-key-free GitHub Actions job.
+    ast.parse(code, filename="render.py")
+    Path("render.py").write_text(code + "\\n", encoding="utf-8")
     print(f"Generated render.py for iteration {iteration} ({len(code)} chars).")
 
 
