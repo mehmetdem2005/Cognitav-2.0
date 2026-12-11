@@ -224,24 +224,24 @@ jobs:
           report="output/vision_${{ inputs.iteration }}.json"
           if [ "$rc" -ne 0 ] || [ ! -s "$report" ]; then
             python3 - "$report" "$rc" "output/vision_${{ inputs.iteration }}.log" <<'PY'
-import json
-import sys
-from pathlib import Path
-
-target = Path(sys.argv[1])
-rc = sys.argv[2]
-log_path = Path(sys.argv[3])
-detail = log_path.read_text(encoding="utf-8", errors="replace")[-5000:] if log_path.exists() else ""
-issue = f"Vision analysis failed (exit code {rc})."
-if detail:
-    issue += " Diagnostic: " + detail[-3500:]
-target.write_text(json.dumps({
-    "pass": False,
-    "score": 0,
-    "issues": [issue],
-    "suggestedOperations": []
-}, ensure_ascii=False) + "\n", encoding="utf-8")
-PY
+          import json
+          import sys
+          from pathlib import Path
+          
+          target = Path(sys.argv[1])
+          rc = sys.argv[2]
+          log_path = Path(sys.argv[3])
+          detail = log_path.read_text(encoding="utf-8", errors="replace")[-5000:] if log_path.exists() else ""
+          issue = f"Vision analysis failed (exit code {rc})."
+          if detail:
+              issue += " Diagnostic: " + detail[-3500:]
+          target.write_text(json.dumps({
+              "pass": False,
+              "score": 0,
+              "issues": [issue],
+              "suggestedOperations": []
+          }, ensure_ascii=False) + "\n", encoding="utf-8")
+          PY
           fi
 
           pass="$(python3 -c "import json; print(str(json.load(open('$report', encoding='utf-8')).get('pass', False)).lower())")"
