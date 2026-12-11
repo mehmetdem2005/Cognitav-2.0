@@ -117,6 +117,14 @@ for i in range(1, 4):
 
     lines.append(f"### İterasyon {i}")
     error_path = next(root.glob(f"**/render_{i}_error.txt"), None) if root.exists() else None
+    generate_error_path = next(root.glob(f"**/generate_{i}_error.txt"), None) if root.exists() else None
+    if generate_error_path:
+        detail = generate_error_path.read_text(encoding="utf-8").strip()
+        lines.append("- Script üretimi: **başarısız**")
+        lines.append(f"- Üretim hatası: **{detail[-2500:]}**")
+    else:
+        lines.append("- Script üretimi: tamamlandı veya hata kaydı yok.")
+
     if render_path:
         any_render = True
         lines.append(f"- Render: `{render_path.name}`")
@@ -124,7 +132,7 @@ for i in range(1, 4):
         any_render = True
         detail = error_path.read_text(encoding="utf-8").strip()
         lines.append("- Render: üretildi ancak doğrulama nedeniyle reddedildi.")
-        lines.append(f"- Render hatası: **{detail}**")
+        lines.append(f"- Render hatası: **{detail[-2500:]}**")
     else:
         lines.append("- Render: üretilmedi (işlem başarısız veya bu iterasyon atlandı).")
 
