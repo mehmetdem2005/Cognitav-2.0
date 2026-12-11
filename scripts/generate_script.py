@@ -71,6 +71,7 @@ Görev bir oyun varlığı, oyun modeli, game-ready asset, ağaç/bitki/karakter
   output/roughness.png
   output/ao.png
 - Bake için Blender 4.2.0 Cycles bake API'sini doğru kullan. Gerekli UV map ve aktif Image Texture bake hedef node'larını her materyalde doğru ayarla; normal haritasını tangent-space olarak üret. Tek atlas kullanılıyorsa her materyal slotu aynı atlası hedeflemeli ve aktif bake node ayarlı olmalı. Birden fazla objeyi sırayla aynı atlasın üzerine ayrı UV unwrap ile bake edip önceki piksellerin üzerine yazma. Base color bake'inde diffuse color pass, AO bake'inde AO, normal bake'inde NORMAL kullan. Roughness haritası için doğru bir bake yöntemi (ör. emission üzerinden) kur. Haritaları yalnızca isim vererek oluşturma; gerçekten bake et ve save() ile PNG olarak diske kaydet.
+- AO bake düğümünde değişken isimlerini karıştırma: AO görsel nesnesi `ao_image`, Image Texture düğümü `ao_node` gibi ayrı adlandırılmalı; `ao_node.image = ao_image` olmalı, ASLA `ao.image = ao` yazma. Benzer biçimde hiçbir Image Texture node'una kendi kendisini Image olarak atama.
 - Bake işlemleri ve materyal bağlantıları tamamlandıktan sonra sahneyi GLB olarak dışa aktar: output/game_asset.glb. GLB, mesh, materyal, UV ve dokuları içermeli; glTF exporter Blender 4.2.0 ile uyumlu olmalı. External texture dosyalarının da output/ altında ayrı PNG olarak kalmasını sağla.
 - Low-poly optimizasyonu ölçülü yap: sadeleştirilmiş mesh / instancing / kontrollü yaprak sayısı kullan, fakat silueti, yaprak formunu ve doğal mikrodetayı kaybetme.
 - Üretilen 3D varlığın render kamerası, çevre ışığı ve zeminle birlikte tek karede net görünmesini sağla.
@@ -182,6 +183,9 @@ Görev bir oyun varlığı, oyun modeli, game-ready asset, ağaç/bitki/karakter
         missing = [name for name, present in required_code.items() if not present]
         if missing:
             raise ValueError("GAME_ASSET_SCRIPT_INCOMPLETE: missing real implementation for " + ", ".join(missing) + ". Do not render a preview yet; implement the complete UV, bake, save and GLB export pipeline.")
+        bad_image_assignments = re.findall(r"(?m)^\s*([A-Za-z_]\\w*)\\.image\\s*=\\s*\\1\\s*$", code)
+        if bad_image_assignments:
+            raise ValueError("GAME_ASSET_SCRIPT_INVALID: image node assigned to itself; use distinct image/node variables (for example ao_node.image = ao_image).")
 
     ast.parse(code, filename="render.py")
     Path("render.py").write_text(code + "\n", encoding="utf-8")
