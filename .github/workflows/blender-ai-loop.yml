@@ -9,12 +9,12 @@ on:
         description: "Render açıklaması"
         required: true
         default: "Bir masa üstünde dumanı tüten kahve fincanı, sıcak sabah ışığı, yandan pencere ışığı, sığ alan derinliği, 512x512"
-    max_iterations:
-      description: "Test başına en fazla üretim/render turu (API tüketimini sınırlamak için)"
-      type: choice
-      required: true
-      options: ["1", "2", "3"]
-      default: "2"
+      max_iterations:
+        description: "PASS alınana kadar en fazla kaç üretim/render turu çalışsın?"
+        type: choice
+        required: true
+        options: ["1", "2", "3", "4", "5", "6"]
+        default: "6"
 
 permissions:
   contents: read
@@ -55,8 +55,8 @@ jobs:
             prompt="${COMMENT#/render}"
             prompt="$(printf '%s' "$prompt" | sed 's/^[[:space:]]*//')"
           fi
-          max_iterations="${MAX_ITERATIONS:-2}"
-          case "$max_iterations" in 1|2|3) ;; *) echo "max_iterations must be 1, 2, or 3" >&2; exit 1 ;; esac
+          max_iterations="${MAX_ITERATIONS:-6}"
+          case "$max_iterations" in 1|2|3|4|5|6) ;; *) echo "max_iterations must be 1..6" >&2; exit 1 ;; esac
           echo "max_iterations=$max_iterations" >> "$GITHUB_OUTPUT"
           delimiter="$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
           {
@@ -77,7 +77,7 @@ jobs:
   iter2:
     name: Iteration 2
     needs: [check, iter1]
-    if: always() && needs.check.result == 'success' && needs.check.outputs.max_iterations != '1' && needs.iter1.outputs.pass != 'true'
+    if: always() && needs.check.result == 'success' && fromJSON(needs.check.outputs.max_iterations) >= 2 && needs.iter1.outputs.pass != 'true'
     uses: ./.github/workflows/_iterate.yml
     with:
       iteration: 2
@@ -89,7 +89,7 @@ jobs:
   iter3:
     name: Iteration 3
     needs: [check, iter1, iter2]
-    if: always() && needs.check.result == 'success' && needs.check.outputs.max_iterations == '3' && needs.iter1.outputs.pass != 'true' && needs.iter2.outputs.pass != 'true'
+    if: always() && needs.check.result == 'success' && fromJSON(needs.check.outputs.max_iterations) >= 3 && needs.iter1.outputs.pass != 'true' && needs.iter2.outputs.pass != 'true'
     uses: ./.github/workflows/_iterate.yml
     with:
       iteration: 3
@@ -98,9 +98,45 @@ jobs:
       prev_report_b64: ${{ needs.iter2.outputs.vision_b64 }}
     secrets: inherit
 
+  iter4:
+    name: Iteration 4
+    needs: [check, iter1, iter2, iter3]
+    if: always() && needs.check.result == 'success' && fromJSON(needs.check.outputs.max_iterations) >= 4 && needs.iter1.outputs.pass != 'true' && needs.iter2.outputs.pass != 'true' && needs.iter3.outputs.pass != 'true'
+    uses: ./.github/workflows/_iterate.yml
+    with:
+      iteration: 4
+      prompt: ${{ needs.check.outputs.prompt }}
+      prev_error_b64: ${{ needs.iter3.outputs.error_b64 }}
+      prev_report_b64: ${{ needs.iter3.outputs.vision_b64 }}
+    secrets: inherit
+
+  iter5:
+    name: Iteration 5
+    needs: [check, iter1, iter2, iter3, iter4]
+    if: always() && needs.check.result == 'success' && fromJSON(needs.check.outputs.max_iterations) >= 5 && needs.iter1.outputs.pass != 'true' && needs.iter2.outputs.pass != 'true' && needs.iter3.outputs.pass != 'true' && needs.iter4.outputs.pass != 'true'
+    uses: ./.github/workflows/_iterate.yml
+    with:
+      iteration: 5
+      prompt: ${{ needs.check.outputs.prompt }}
+      prev_error_b64: ${{ needs.iter4.outputs.error_b64 }}
+      prev_report_b64: ${{ needs.iter4.outputs.vision_b64 }}
+    secrets: inherit
+
+  iter6:
+    name: Iteration 6
+    needs: [check, iter1, iter2, iter3, iter4, iter5]
+    if: always() && needs.check.result == 'success' && fromJSON(needs.check.outputs.max_iterations) >= 6 && needs.iter1.outputs.pass != 'true' && needs.iter2.outputs.pass != 'true' && needs.iter3.outputs.pass != 'true' && needs.iter4.outputs.pass != 'true' && needs.iter5.outputs.pass != 'true'
+    uses: ./.github/workflows/_iterate.yml
+    with:
+      iteration: 6
+      prompt: ${{ needs.check.outputs.prompt }}
+      prev_error_b64: ${{ needs.iter5.outputs.error_b64 }}
+      prev_report_b64: ${{ needs.iter5.outputs.vision_b64 }}
+    secrets: inherit
+
   report:
     name: Publish loop summary
-    needs: [check, iter1, iter2, iter3]
+    needs: [check, iter1, iter2, iter3, iter4, iter5, iter6]
     if: always() && needs.check.result == 'success'
     runs-on: ubuntu-22.04
     permissions:
