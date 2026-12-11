@@ -51,7 +51,7 @@ jobs:
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL || 'https://api.deepseek.com' }}
-          DEEPSEEK_CODE_MODEL: deepseek-v4-pro
+          DEEPSEEK_CODE_MODEL: deepseek-flash
           TASK_PROMPT: ${{ inputs.prompt }}
           ITERATION: ${{ inputs.iteration }}
           PREV_ERROR_B64: ${{ inputs.prev_error_b64 }}
