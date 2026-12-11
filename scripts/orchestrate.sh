@@ -36,7 +36,41 @@ case "$stage" in
       exit 1
     fi
     mv output/render.png "output/render_${iteration}.png"
-    echo "Render completed: output/render_${iteration}.png"
+
+    image_path="output/render_${iteration}.png"
+    error_path="output/render_${iteration}_error.txt"
+    if ! python3 - "$image_path" "$error_path" <<'PY'
+import sys
+from pathlib import Path
+
+image_path = Path(sys.argv[1])
+error_path = Path(sys.argv[2])
+try:
+    from PIL import Image, ImageStat
+    with Image.open(image_path) as image:
+        grayscale = image.convert("L")
+        mean_brightness = ImageStat.Stat(grayscale).mean[0]
+        print(f"Average brightness: {mean_brightness:.1f}/255")
+        if mean_brightness < 5:
+            message = f"BLACK_IMAGE: mean brightness {mean_brightness:.1f}/255 (minimum allowed: 5.0)"
+            error_path.write_text(message + "\\n", encoding="utf-8")
+            print(message, file=sys.stderr)
+            raise SystemExit(1)
+    error_path.unlink(missing_ok=True)
+except SystemExit:
+    raise
+except Exception as exc:
+    message = f"IMAGE_VALIDATION_ERROR: {type(exc).__name__}: {exc}"
+    error_path.write_text(message + "\\n", encoding="utf-8")
+    print(message, file=sys.stderr)
+    raise SystemExit(2)
+PY
+    then
+      echo "ERROR: render ${iteration} was rejected by image validation." >&2
+      cat "$error_path" >&2 || true
+      exit 1
+    fi
+    echo "Render completed and image validation passed: $image_path"
     ;;
 
   vision)
@@ -75,9 +109,15 @@ for i in range(1, 4):
     render_path = next(root.glob(f"**/render_{i}.png"), None) if root.exists() else None
 
     lines.append(f"### İterasyon {i}")
+    error_path = next(root.glob(f"**/render_{i}_error.txt"), None) if root.exists() else None
     if render_path:
         any_render = True
         lines.append(f"- Render: `{render_path.name}`")
+    elif error_path:
+        any_render = True
+        detail = error_path.read_text(encoding="utf-8").strip()
+        lines.append("- Render: üretildi ancak doğrulama nedeniyle reddedildi.")
+        lines.append(f"- Render hatası: **{detail}**")
     else:
         lines.append("- Render: üretilmedi (işlem başarısız veya bu iterasyon atlandı).")
 
