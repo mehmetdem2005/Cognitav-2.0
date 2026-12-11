@@ -121,9 +121,10 @@ SAHNE KURALLARI:
     code = "import bpy\n" + reset_line + "\n" + body
 
     render_call = "bpy.ops.render.render(write_still=True)"
+    nonempty_lines = [line.strip() for line in code.splitlines() if line.strip()]
     if code.count(render_call) != 1:
         raise ValueError("Generated script must contain exactly one final render call.")
-    if nonempty_lines[-1] != render_call:
+    if not nonempty_lines or nonempty_lines[-1] != render_call:
         raise ValueError("The final non-empty line must be the render call.")
 
     # Trusted settings are inserted immediately before the final render call.
