@@ -9,6 +9,12 @@ on:
         description: "Render açıklaması"
         required: true
         default: "Bir masa üstünde dumanı tüten kahve fincanı, sıcak sabah ışığı, yandan pencere ışığı, sığ alan derinliği, 512x512"
+    max_iterations:
+      description: "Test başına en fazla üretim/render turu (API tüketimini sınırlamak için)"
+      type: choice
+      required: true
+      options: ["1", "2", "3"]
+      default: "2"
 
 permissions:
   contents: read
@@ -33,12 +39,14 @@ jobs:
       contents: read
     outputs:
       prompt: ${{ steps.parse.outputs.prompt }}
+      max_iterations: ${{ steps.parse.outputs.max_iterations }}
     steps:
       - id: parse
         name: Extract prompt
         env:
           COMMENT: ${{ github.event.comment.body }}
           INPUT: ${{ inputs.prompt }}
+          MAX_ITERATIONS: ${{ inputs.max_iterations }}
         run: |
           set -euo pipefail
           if [ -n "${INPUT:-}" ]; then
@@ -47,6 +55,9 @@ jobs:
             prompt="${COMMENT#/render}"
             prompt="$(printf '%s' "$prompt" | sed 's/^[[:space:]]*//')"
           fi
+          max_iterations="${MAX_ITERATIONS:-2}"
+          case "$max_iterations" in 1|2|3) ;; *) echo "max_iterations must be 1, 2, or 3" >&2; exit 1 ;; esac
+          echo "max_iterations=$max_iterations" >> "$GITHUB_OUTPUT"
           delimiter="$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
           {
             echo "prompt<<$delimiter"
@@ -66,7 +77,7 @@ jobs:
   iter2:
     name: Iteration 2
     needs: [check, iter1]
-    if: always() && needs.check.result == 'success' && needs.iter1.outputs.pass != 'true'
+    if: always() && needs.check.result == 'success' && needs.check.outputs.max_iterations != '1' && needs.iter1.outputs.pass != 'true'
     uses: ./.github/workflows/_iterate.yml
     with:
       iteration: 2
@@ -78,7 +89,7 @@ jobs:
   iter3:
     name: Iteration 3
     needs: [check, iter1, iter2]
-    if: always() && needs.check.result == 'success' && needs.iter1.outputs.pass != 'true' && needs.iter2.outputs.pass != 'true'
+    if: always() && needs.check.result == 'success' && needs.check.outputs.max_iterations == '3' && needs.iter1.outputs.pass != 'true' && needs.iter2.outputs.pass != 'true'
     uses: ./.github/workflows/_iterate.yml
     with:
       iteration: 3
