@@ -99,18 +99,18 @@ def main() -> None:
         raise ValueError("Generated script is missing required Blender statements: " + ", ".join(missing))
 
     cycles_setup = (
-        "bpy.context.scene.render.engine = 'CYCLES'\\n"
-        "bpy.context.scene.cycles.samples = 64\\n"
-        "bpy.context.scene.cycles.device = 'CPU'\\n"
-        "bpy.context.scene.render.image_settings.file_format = 'PNG'\\n"
-        "bpy.context.scene.render.resolution_percentage = 100\\n"
+        "bpy.context.scene.render.engine = 'CYCLES'\n"
+        "bpy.context.scene.cycles.samples = 64\n"
+        "bpy.context.scene.cycles.device = 'CPU'\n"
+        "bpy.context.scene.render.image_settings.file_format = 'PNG'\n"
+        "bpy.context.scene.render.resolution_percentage = 100\n"
     )
     code = code.replace(render_call, cycles_setup + render_call, 1)
 
     # Static validation only. The generated program is executed later in a
     # separate, API-key-free GitHub Actions job.
     ast.parse(code, filename="render.py")
-    Path("render.py").write_text(code + "\\n", encoding="utf-8")
+    Path("render.py").write_text(code + "\n", encoding="utf-8")
     print(f"Generated render.py for iteration {iteration} ({len(code)} chars).")
 
 
