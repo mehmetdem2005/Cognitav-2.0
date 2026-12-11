@@ -75,8 +75,9 @@ def main() -> None:
         "Do not reward a merely recognizable primitive model. Assess silhouette, anatomy, materials, "
         "lighting, detail, and overall production quality. Put actionable, concrete corrections "
         "in suggestedOperations so the next generator iteration can implement them. "
-        "If the requested output is a game-ready asset, the render is only the visual check; "
-        "the separate workflow validation checks UV, GLB and baked PBR texture files."
+        "You only receive a rendered PNG. Do NOT claim that UVs, GLB export, baked files, or texture-node wiring are absent or incorrect; those cannot be inspected from this image and are checked by a separate technical validator. "
+        "Judge only what is actually visible: tree silhouette, natural botanical structure, trunk and branch shapes, visible roots, foliage density and variation, realism, material appearance, lighting, and whether the result is clearly non-stylized when requested. "
+        "Flat-looking bark or leaves may be criticized as a visible appearance issue, but do not assert that a bake file or map is missing based on the render."
     )
     task = os.environ.get("TASK_PROMPT", "").strip()
     task = re.sub(r"^/render\s*", "", task, count=1).strip()
@@ -89,7 +90,7 @@ def main() -> None:
         json={
             "model": os.environ.get("DEEPSEEK_VISION_MODEL", "deepseek-flash"),
             "thinking": {"type": "disabled"},
-            "max_tokens": 600,
+            "max_tokens": 800,
             "messages": [{
                 "role": "user",
                 "content": [
