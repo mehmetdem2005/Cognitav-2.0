@@ -47,7 +47,8 @@ def main() -> None:
         "Çıktı yolu MUTLAKA 'output/render.png' olmalı ve betiğin son işlemi "
         "bpy.ops.render.render(write_still=True) olmalı. "
         "os, subprocess, socket, requests, urllib, pathlib gibi modülleri import etme; "
-        "dosya veya ağ işlemi yapma. Sadece Blender sahnesini oluştur ve render al."
+        "dosya veya ağ işlemi yapma. İş akışı render.py çalıştırılmadan önce output klasörünü oluşturur; "
+        "bpy.path.ensure_dir çağırma. Sadece Blender sahnesini oluştur ve render al."
     )
 
     user_message = f"Görev: {task}\nİterasyon: {iteration} / 3"
@@ -106,6 +107,15 @@ def main() -> None:
         "bpy.context.scene.render.resolution_percentage = 100\n"
     )
     code = code.replace(render_call, cycles_setup + render_call, 1)
+
+    # Blender 4.2 has no bpy.path.ensure_dir; the render workflow creates
+    # the output directory before Blender starts. Remove this invalid call
+    # when the model hallucinates it.
+    code = re.sub(
+        r"(?m)^\\s*bpy\\.path\\.ensure_dir\\([^\\n]*\\)\\s*$",
+        "# output directory is pre-created by the render workflow",
+        code,
+    )
 
     # Static validation only. The generated program is executed later in a
     # separate, API-key-free GitHub Actions job.
