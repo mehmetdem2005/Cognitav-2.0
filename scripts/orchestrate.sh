@@ -81,20 +81,15 @@ PY
     task_lower="${task_lower,,}"
     if [[ "$task_lower" == *"game-ready asset"* || "$task_lower" == *"game ready asset"* ]]; then
       echo "Validating UV-mapped GLB and baked PBR texture deliverables..."
-      if ! python3 - <<'PY'
+      validation_log="output/game_asset_validation_${iteration}.log"
+      if ! python3 - <<'PY' > "$validation_log" 2>&1
 import json
 import struct
 from pathlib import Path
 from PIL import Image
 
 root = Path("output")
-required = [
-    "game_asset.glb",
-    "basecolor.png",
-    "normal.png",
-    "roughness.png",
-    "ao.png",
-]
+required = ["game_asset.glb", "basecolor.png", "normal.png", "roughness.png", "ao.png"]
 missing = [name for name in required if not (root / name).is_file() or (root / name).stat().st_size == 0]
 if missing:
     raise SystemExit("Missing game-ready deliverables: " + ", ".join(missing))
@@ -114,11 +109,7 @@ if not meshes:
     raise SystemExit("GLB contains no mesh geometry.")
 if not doc.get("materials") or not doc.get("textures"):
     raise SystemExit("GLB must contain PBR materials and embedded textures.")
-has_uv = any(
-    "TEXCOORD_0" in primitive.get("attributes", {})
-    for mesh in meshes
-    for primitive in mesh.get("primitives", [])
-)
+has_uv = any("TEXCOORD_0" in primitive.get("attributes", {}) for mesh in meshes for primitive in mesh.get("primitives", []))
 if not has_uv:
     raise SystemExit("GLB mesh has no TEXCOORD_0 UV channel.")
 for name in required[1:]:
@@ -130,7 +121,10 @@ for name in required[1:]:
 print("GLB mesh, UVs, PBR materials, embedded textures and four baked PNG maps validated.")
 PY
       then
-        echo "GAME_ASSET_VALIDATION_FAILED: GLB/UV/baked PBR map checks did not pass." > "$error_path"
+        {
+          echo "GAME_ASSET_VALIDATION_FAILED: GLB/UV/baked PBR map checks did not pass."
+          cat "$validation_log"
+        } > "$error_path"
         cat "$error_path" >&2
         exit 1
       fi
