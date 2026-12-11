@@ -105,13 +105,22 @@ if json_type != 0x4E4F534A:
     raise SystemExit("GLB JSON chunk is missing.")
 doc = json.loads(glb[20:20 + json_length].decode("utf-8").rstrip(" \t\r\n\0"))
 meshes = doc.get("meshes", [])
-if not meshes:
-    raise SystemExit("GLB contains no mesh geometry.")
-if not doc.get("materials") or not doc.get("textures"):
-    raise SystemExit("GLB must contain PBR materials and embedded textures.")
+if len(meshes) != 1:
+    raise SystemExit(f"Tree asset must be one combined mesh; GLB contains {len(meshes)} mesh objects.")
+materials = doc.get("materials", [])
+textures = doc.get("textures", [])
+images = doc.get("images", [])
+if not materials or len(textures) < 4 or len(images) < 4:
+    raise SystemExit(f"GLB must embed all four PBR maps and materials; found {len(materials)} materials, {len(textures)} textures, {len(images)} images.")
+if any("bufferView" not in image for image in images):
+    raise SystemExit("All GLB textures must be embedded in the GLB binary, not external URI files.")
 has_uv = any("TEXCOORD_0" in primitive.get("attributes", {}) for mesh in meshes for primitive in mesh.get("primitives", []))
 if not has_uv:
     raise SystemExit("GLB mesh has no TEXCOORD_0 UV channel.")
+for material in materials:
+    pbr = material.get("pbrMetallicRoughness", {})
+    if not pbr.get("baseColorTexture") or not pbr.get("metallicRoughnessTexture") or not material.get("normalTexture") or not material.get("occlusionTexture"):
+        raise SystemExit(f"Material {material.get('name', '<unnamed>')} must wire base color, normal, roughness and AO textures.")
 for name in required[1:]:
     with Image.open(root / name) as image:
         image.verify()
