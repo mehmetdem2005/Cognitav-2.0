@@ -33,7 +33,7 @@ on:
         value: ${{ jobs.vision.outputs.report_b64 }}
       script_b64:
         description: "Bir sonraki iterasyona aktarılacak son üretilmiş Blender kaynak kodu."
-        value: ${{ jobs.gen.outputs.script_b64 }}
+        value: ${{ jobs.gen.outputs.script_b64 || inputs.prev_script_b64 }}
 
 jobs:
   gen:
