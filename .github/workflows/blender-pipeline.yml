@@ -12,10 +12,19 @@ permissions:
 
 jobs:
   render:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.comment.body, '/render')
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (
+        github.event_name == 'issue_comment' &&
+        github.event.issue.pull_request == null &&
+        github.event.comment.user.login == github.repository_owner &&
+        startsWith(github.event.comment.body, '/render')
+      )
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Install Blender
         run: |
