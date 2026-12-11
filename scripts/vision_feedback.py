@@ -1,26 +1,107 @@
-import base64, json, os, sys, requests
+"""Analyze a Blender render and emit a normalized JSON report."""
+import base64
+import json
+import os
+import re
+import sys
+from pathlib import Path
 
-API = os.environ["DEEPSEEK_BASE_URL"]
-KEY = os.environ["DEEPSEEK_API_KEY"]
-IMG = sys.argv[1] if len(sys.argv) > 1 else "output/render_01.png"
+import requests
 
-b64 = base64.b64encode(open(IMG, "rb").read()).decode()
 
-r = requests.post(f"{API}/chat/completions", headers={
-    "Authorization": f"Bearer {KEY}", "Content-Type": "application/json"
-}, json={
-    "model": "deepseek-v4-flash-vision-exp",
-    "messages": [{
-        "role": "user",
-        "content": [
-            {"type": "text", "text": (
-                "Bu Blender render'ını değerlendir. Sadece JSON döndür: "
-                '{"pass": bool, "score": 0-100, "issues": [string], "suggestedOperations": [string]}'
-            )},
-            {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{b64}"}},
-        ],
-    }],
-    "temperature": 0.1,
-}, timeout=120)
-r.raise_for_status()
-print(r.json()["choices"][0]["message"]["content"])
+def api_base() -> str:
+    base = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com").strip().rstrip("/")
+    if base.endswith("/v1"):
+        base = base[:-3]
+    return base
+
+
+def parse_json(text: str) -> dict:
+    text = text.strip()
+    text = re.sub(r"^\s*```(?:json)?\s*", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"\s*```\s*$", "", text)
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        match = re.search(r"\{.*\}", text, flags=re.DOTALL)
+        if not match:
+            raise
+        data = json.loads(match.group(0))
+
+    if not isinstance(data, dict):
+        raise ValueError("Vision response must be a JSON object.")
+
+    passed = data.get("pass", False)
+    if not isinstance(passed, bool):
+        passed = False
+
+    try:
+        score = max(0, min(100, int(data.get("score", 0))))
+    except (TypeError, ValueError):
+        score = 0
+
+    issues = data.get("issues", [])
+    suggestions = data.get("suggestedOperations", [])
+    if not isinstance(issues, list):
+        issues = [str(issues)]
+    if not isinstance(suggestions, list):
+        suggestions = [str(suggestions)]
+
+    return {
+        "pass": passed,
+        "score": score,
+        "issues": [str(item) for item in issues[:20]],
+        "suggestedOperations": [str(item) for item in suggestions[:20]],
+    }
+
+
+def main() -> None:
+    if len(sys.argv) != 2:
+        raise SystemExit("Usage: vision_feedback.py <render.png>")
+
+    image_path = Path(sys.argv[1])
+    if not image_path.is_file():
+        raise FileNotFoundError(f"Render image not found: {image_path}")
+
+    key = os.environ["DEEPSEEK_API_KEY"]
+    image_data = base64.b64encode(image_path.read_bytes()).decode("ascii")
+    prompt = (
+        "Bu Blender render'ını verilen kullanıcı görevi ve kalite açısından değerlendir. "
+        "Yalnızca JSON döndür; şema: "
+        '{"pass": true veya false, "score": 0-100, "issues": [string], '
+        '"suggestedOperations": [string]}. '
+        "pass=true yalnızca istenen nesne/sahne açıkça mevcutsa ve görüntü teknik olarak "
+        "kabul edilebilirse ver. Emin değilsen false ver."
+    )
+    task = os.environ.get("TASK_PROMPT", "").strip()
+    if task:
+        prompt += "\nKullanıcı görevi: " + task
+
+    response = requests.post(
+        f"{api_base()}/chat/completions",
+        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+        json={
+            # DeepSeek V4.1 Flash is the current multimodal vision model.
+            "model": os.environ.get("DEEPSEEK_VISION_MODEL", "deepseek-flash"),
+            "messages": [{
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt},
+                    {"type": "image_url", "image_url": {
+                        "url": f"data:image/png;base64,{image_data}"
+                    }},
+                ],
+            }],
+            "temperature": 0.1,
+            "response_format": {"type": "json_object"},
+        },
+        timeout=180,
+    )
+    response.raise_for_status()
+    result = response.json()["choices"][0]["message"]["content"]
+    report = parse_json(result if isinstance(result, str) else json.dumps(result))
+    print(json.dumps(report, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()
