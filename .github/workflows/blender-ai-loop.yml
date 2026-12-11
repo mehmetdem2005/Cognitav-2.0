@@ -95,7 +95,7 @@ jobs:
       iteration: 3
       prompt: ${{ needs.check.outputs.prompt }}
       prev_error_b64: ${{ needs.iter2.outputs.error_b64 }}
-      prev_report_b64: ${{ needs.iter2.outputs.vision_b64 }}
+      prev_report_b64: ${{ needs.iter2.outputs.vision_b64 || needs.iter1.outputs.vision_b64 }}
     secrets: inherit
 
   iter4:
@@ -107,7 +107,7 @@ jobs:
       iteration: 4
       prompt: ${{ needs.check.outputs.prompt }}
       prev_error_b64: ${{ needs.iter3.outputs.error_b64 }}
-      prev_report_b64: ${{ needs.iter3.outputs.vision_b64 }}
+      prev_report_b64: ${{ needs.iter3.outputs.vision_b64 || needs.iter2.outputs.vision_b64 || needs.iter1.outputs.vision_b64 }}
     secrets: inherit
 
   iter5:
@@ -119,7 +119,7 @@ jobs:
       iteration: 5
       prompt: ${{ needs.check.outputs.prompt }}
       prev_error_b64: ${{ needs.iter4.outputs.error_b64 }}
-      prev_report_b64: ${{ needs.iter4.outputs.vision_b64 }}
+      prev_report_b64: ${{ needs.iter4.outputs.vision_b64 || needs.iter3.outputs.vision_b64 || needs.iter2.outputs.vision_b64 || needs.iter1.outputs.vision_b64 }}
     secrets: inherit
 
   iter6:
@@ -131,7 +131,7 @@ jobs:
       iteration: 6
       prompt: ${{ needs.check.outputs.prompt }}
       prev_error_b64: ${{ needs.iter5.outputs.error_b64 }}
-      prev_report_b64: ${{ needs.iter5.outputs.vision_b64 }}
+      prev_report_b64: ${{ needs.iter5.outputs.vision_b64 || needs.iter4.outputs.vision_b64 || needs.iter3.outputs.vision_b64 || needs.iter2.outputs.vision_b64 || needs.iter1.outputs.vision_b64 }}
     secrets: inherit
 
   report:
