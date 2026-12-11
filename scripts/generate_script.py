@@ -63,14 +63,14 @@ GENEL GÖRSEL KALİTE:
 OYUN VARLIĞI / GAME-READY ASSET KURALI:
 Görev bir oyun varlığı, oyun modeli, game-ready asset, ağaç/bitki/karakter/nesne modeli veya açık dünya asset'i istiyorsa:
 - Tek PNG ile yetinme. Gerçek 3D mesh üret, anlamlı adlandır, origin ve ölçeği tutarlı ayarla.
-- Mesh'lere UV unwrap uygula; export edilen GLB içinde TEXCOORD_0 UV kanalı bulunmalı.
+- Gövde, kök, dallar ve yapraklar dahil bütün model parçalarının UV adaları çakışmamalı. Tercihen tüm varlığı materyal slotlarını koruyarak tek bir mesh objesinde birleştir, sonra tüm geometriyi tek 0–1 UV atlasına unwrap et. Farklı nesneleri aynı texture atlasına ayrı ayrı smart_project edip üst üste bake etme. Export edilen GLB içinde TEXCOORD_0 UV kanalı bulunmalı.
 - Fiziksel tabanlı Principled BSDF materyalleri kur; Base Color, Roughness ve Normal bağlantıları gerçek texture image node'larına bağlansın.
 - Procedural malzemeleri yalnızca viewport'ta bırakma: onları texture image'larına BAKE et. En az 2048x2048 çözünürlükte şu haritaları kaydet:
   output/basecolor.png
   output/normal.png
   output/roughness.png
   output/ao.png
-- Bake için Blender 4.2.0 Cycles bake API'sini doğru kullan. Gerekli UV map ve aktif Image Texture bake hedef node'larını her materyalde doğru ayarla; normal haritasını tangent-space olarak üret. Base color bake'inde diffuse color pass, AO bake'inde AO, normal bake'inde NORMAL kullan. Roughness haritası için doğru bir bake yöntemi (ör. emission üzerinden) kur. Haritaları yalnızca isim vererek oluşturma; gerçekten bake et ve save() ile PNG olarak diske kaydet.
+- Bake için Blender 4.2.0 Cycles bake API'sini doğru kullan. Gerekli UV map ve aktif Image Texture bake hedef node'larını her materyalde doğru ayarla; normal haritasını tangent-space olarak üret. Tek atlas kullanılıyorsa her materyal slotu aynı atlası hedeflemeli ve aktif bake node ayarlı olmalı. Birden fazla objeyi sırayla aynı atlasın üzerine ayrı UV unwrap ile bake edip önceki piksellerin üzerine yazma. Base color bake'inde diffuse color pass, AO bake'inde AO, normal bake'inde NORMAL kullan. Roughness haritası için doğru bir bake yöntemi (ör. emission üzerinden) kur. Haritaları yalnızca isim vererek oluşturma; gerçekten bake et ve save() ile PNG olarak diske kaydet.
 - Bake işlemleri ve materyal bağlantıları tamamlandıktan sonra sahneyi GLB olarak dışa aktar: output/game_asset.glb. GLB, mesh, materyal, UV ve dokuları içermeli; glTF exporter Blender 4.2.0 ile uyumlu olmalı. External texture dosyalarının da output/ altında ayrı PNG olarak kalmasını sağla.
 - Low-poly optimizasyonu ölçülü yap: sadeleştirilmiş mesh / instancing / kontrollü yaprak sayısı kullan, fakat silueti, yaprak formunu ve doğal mikrodetayı kaybetme.
 - Üretilen 3D varlığın render kamerası, çevre ışığı ve zeminle birlikte tek karede net görünmesini sağla.
@@ -164,6 +164,22 @@ Görev bir oyun varlığı, oyun modeli, game-ready asset, ağaç/bitki/karakter
     )
     code = re.sub(r",\s*cap_ends\s*=\s*(?:True|False)", "", code)
     code = re.sub(r"\bcap_ends\s*=\s*(?:True|False)\s*,\s*", "", code)
+
+    game_asset_task = "game-ready asset" in task.lower() or "game ready asset" in task.lower()
+    if game_asset_task:
+        required_code = {
+            "UV unwrap": ("bpy.ops.uv.smart_project" in code or "bpy.ops.uv.unwrap" in code),
+            "Cycles bake": "bpy.ops.object.bake" in code,
+            "GLB export": "bpy.ops.export_scene.gltf" in code and "output/game_asset.glb" in code,
+            "base color map": "output/basecolor.png" in code,
+            "normal map": "output/normal.png" in code,
+            "roughness map": "output/roughness.png" in code,
+            "AO map": "output/ao.png" in code,
+            "saved texture images": ".save()" in code,
+        }
+        missing = [name for name, present in required_code.items() if not present]
+        if missing:
+            raise ValueError("GAME_ASSET_SCRIPT_INCOMPLETE: missing real implementation for " + ", ".join(missing) + ". Do not render a preview yet; implement the complete UV, bake, save and GLB export pipeline.")
 
     ast.parse(code, filename="render.py")
     Path("render.py").write_text(code + "\n", encoding="utf-8")
