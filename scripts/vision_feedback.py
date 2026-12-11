@@ -34,7 +34,6 @@ def parse_json(text: str) -> dict:
     passed = data.get("pass", False)
     if not isinstance(passed, bool):
         passed = False
-
     try:
         score = max(0, min(100, int(data.get("score", 0))))
     except (TypeError, ValueError):
@@ -66,26 +65,31 @@ def main() -> None:
     key = os.environ["DEEPSEEK_API_KEY"]
     image_data = base64.b64encode(image_path.read_bytes()).decode("ascii")
     prompt = (
-        "Bu Blender render'ını verilen kullanıcı görevi ve kalite açısından değerlendir. "
-        "Yalnızca JSON döndür; şema: "
-        '{"pass": true veya false, "score": 0-100, "issues": [string], '
+        "Inspect the Blender render against the exact user request. Return JSON only with schema "
+        '{"pass": true or false, "score": 0-100, "issues": [string], '
         '"suggestedOperations": [string]}. '
-        "pass=true yalnızca istenen nesne/sahne açıkça mevcutsa ve görüntü teknik olarak "
-        "kabul edilebilirse ver. Emin değilsen false ver."
+        "Be strict: pass=true only when the requested object is present, visually convincing, "
+        "and the requested style is followed. If the user asks for realistic/natural appearance "
+        "or explicitly rejects stylization, cartoon, toy-like, illustration, and stylized low-poly "
+        "appearance are failures, not acceptable interpretations. "
+        "Do not reward a merely recognizable primitive model. Assess silhouette, anatomy, materials, "
+        "lighting, detail, and overall production quality. Put actionable, concrete corrections "
+        "in suggestedOperations so the next generator iteration can implement them. "
+        "If the requested output is a game-ready asset, the render is only the visual check; "
+        "the separate workflow validation checks UV, GLB and baked PBR texture files."
     )
     task = os.environ.get("TASK_PROMPT", "").strip()
     task = re.sub(r"^/render\s*", "", task, count=1).strip()
     if task:
-        prompt += "\nKullanıcı görevi: " + task
+        prompt += "\nExact user task and style constraints: " + task
 
     response = requests.post(
         f"{api_base()}/chat/completions",
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
         json={
-            # DeepSeek V4.1 Flash is the current multimodal vision model.
             "model": os.environ.get("DEEPSEEK_VISION_MODEL", "deepseek-flash"),
             "thinking": {"type": "disabled"},
-            "max_tokens": 350,
+            "max_tokens": 600,
             "messages": [{
                 "role": "user",
                 "content": [
