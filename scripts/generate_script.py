@@ -4,6 +4,7 @@ This file runs only in the API-enabled generation job. Its output is an
 artifact; it is never executed in this job.
 """
 import ast
+import json
 import os
 import re
 from pathlib import Path
@@ -119,12 +120,11 @@ Görev bir oyun varlığı, oyun modeli, game-ready asset, ağaç/bitki/karakter
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
         json={
             "model": os.environ.get("DEEPSEEK_CODE_MODEL", "deepseek-flash"),
-            "max_tokens": 7500,
+            "max_tokens": 65536,
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": user_message},
             ],
-            "temperature": 0.2,
             "thinking": {"type": "enabled"},
             "reasoning_effort": "low",
         },
@@ -132,13 +132,35 @@ Görev bir oyun varlığı, oyun modeli, game-ready asset, ağaç/bitki/karakter
     )
     response.raise_for_status()
     payload = response.json()
-    content = payload["choices"][0]["message"]["content"]
-    if not isinstance(content, str):
-        raise TypeError("DeepSeek code response content was not text.")
+    choices = payload.get("choices") or []
+    if not choices:
+        raise ValueError(
+            "DeepSeek returned no choices: "
+            + json.dumps({"payload_keys": sorted(payload.keys()), "usage": payload.get("usage")}, ensure_ascii=False)
+        )
+    choice = choices[0]
+    message = choice.get("message") or {}
+    content = message.get("content")
+    if isinstance(content, list):
+        content = "\\n".join(
+            part.get("text", "")
+            for part in content
+            if isinstance(part, dict) and part.get("type") in ("text", "output_text")
+        )
+    if not isinstance(content, str) or not content.strip():
+        diagnostic = {
+            "finish_reason": choice.get("finish_reason"),
+            "message_keys": sorted(message.keys()),
+            "content_type": type(content).__name__,
+            "content_chars": len(content) if isinstance(content, str) else None,
+            "reasoning_chars": len(message.get("reasoning_content", "")) if isinstance(message.get("reasoning_content"), str) else None,
+            "usage": payload.get("usage"),
+        }
+        raise ValueError("DeepSeek returned no code text. Response diagnostic: " + json.dumps(diagnostic, ensure_ascii=False))
 
     code = extract_code(content)
     if not code:
-        raise ValueError("DeepSeek returned an empty Blender script.")
+        raise ValueError("DeepSeek code content contained no executable text.")
 
     reset_line = "bpy.ops.wm.read_factory_settings(use_empty=True)"
     bootstrap = {"import bpy", reset_line}
@@ -178,7 +200,12 @@ Görev bir oyun varlığı, oyun modeli, game-ready asset, ağaç/bitki/karakter
     code = re.sub(r",\s*cap_ends\s*=\s*(?:True|False)", "", code)
     code = re.sub(r"\bcap_ends\s*=\s*(?:True|False)\s*,\s*", "", code)
 
-    game_asset_task = "game-ready asset" in task.lower() or "game ready asset" in task.lower()
+    task_lower = task.lower()
+    game_asset_task = any(marker in task_lower for marker in (
+        "game-ready asset", "game ready asset", "output/game_asset.glb",
+        "output/basecolor.png", "tek birleşik mesh", "tek birleştirilmiş mesh",
+        "açık dünya oyunu için",
+    ))
     if game_asset_task:
         required_code = {
             "UV unwrap": ("bpy.ops.uv.smart_project" in code or "bpy.ops.uv.unwrap" in code),
