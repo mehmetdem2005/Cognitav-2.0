@@ -11,6 +11,7 @@ from pathlib import Path
 
 import requests
 from task_mode import mode
+import actor
 
 
 def api_base() -> str:
@@ -31,6 +32,8 @@ def main() -> None:
     task = os.environ.get("TASK_PROMPT", "Boş sahneye kırmızı bir küp ekle ve render al.").strip()
     task = re.sub(r"^/render\s*", "", task, count=1).strip() or "Boş sahneye kırmızı bir küp ekle ve render al."
 
+    use_actor = task.casefold().startswith("[ada-fethi]")
+    bones = actor.describe() if use_actor else []
     iteration = int(os.environ.get("ITERATION", "1"))
     previous_report = os.environ.get("PREV_REPORT", "").strip()[-3500:]
     previous_error = os.environ.get("PREV_ERROR", "").strip()[-4500:]
@@ -112,6 +115,14 @@ Gerçek 3B sahne hareketini keyframe_insert ile canlandır. Sadece kamera hareke
 İlk ve son pozu, geçişleri ve kadrajı planla. Bake veya GLB dışa aktarma yapma.
 Son satırdaki standart render çağrısını workflow otomatik olarak animasyona dönüştürür.
 """
+    if use_actor:
+        system += """
+ZORUNLU KARAKTER: Ada Fethi. Sistem reset sonrasında karakteri otomatik içe aktaracak.
+Hazır değişkenler actor (armature) ve actor_mesh (dokulu gövde). Bunları yeniden tanımlama.
+Yeni insan oluşturma, içe aktarma, silme, gizleme veya karakter materyallerini değiştirme.
+Kamerayı karakteri net gösterecek şekilde yerleştir. Animasyonda actor.pose.bones ile
+gerçek kemiklere farklı pozlarda anahtar kareler ver. Mevcut kemikler: """ + ", ".join(bones)
+        previous_script = re.sub(r"# COGNITAV_ACTOR_BEGIN.*?# COGNITAV_ACTOR_END", "", previous_script, flags=re.S)
     user_message = f"Görev: {task}\nİterasyon: {iteration} / 6"
 
     if previous_error:
@@ -255,6 +266,13 @@ Son satırdaki standart render çağrısını workflow otomatik olarak animasyon
         if bad_image_assignments:
             raise ValueError("GAME_ASSET_SCRIPT_INVALID: image node assigned to itself; use distinct image/node variables (for example ao_node.image = ao_image).")
 
+    if use_actor:
+        code = code.replace(reset_line, reset_line + "\n" + actor.IMPORT, 1)
+        checks = actor.CHECK + (actor.VIDEO_CHECK if output_mode == "video" else "")
+        if output_mode == "video":
+            code += "\n" + checks
+        else:
+            code = code.removesuffix(render_call) + checks + render_call
     ast.parse(code, filename="render.py")
     Path("render.py").write_text(code + "\n", encoding="utf-8")
     print(f"Generated render.py for iteration {iteration} ({len(code)} chars).")

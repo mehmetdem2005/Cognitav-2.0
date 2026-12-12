@@ -107,7 +107,7 @@ jobs:
               echo "ok=false"
               echo "error_b64=$encoded"
             } >> "$GITHUB_OUTPUT"
-            if grep -Eq 'requests.exceptions\.|HTTPError:|ConnectionError:' "output/generate_${ITERATION}.log"; then
+            if grep -Eq 'CHARACTER_REQUIRED|requests.exceptions\.|HTTPError:|ConnectionError:' "output/generate_${ITERATION}.log"; then
               echo "stop=true" >> "$GITHUB_OUTPUT"
             fi
             cat "output/generate_${ITERATION}_error.txt"

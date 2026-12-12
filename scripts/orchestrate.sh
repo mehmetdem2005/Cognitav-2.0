@@ -24,6 +24,9 @@ case "$stage" in
     python3 scripts/safe_check.py render.py
     prompt_lower="${TASK_PROMPT:-}"
     prompt_lower="${prompt_lower,,}"
+    if [[ "$prompt_lower" == "[ada-fethi]"* ]]; then
+      python3 -c 'import sys; sys.path.insert(0,"scripts"); import actor; actor.describe()'
+    fi
     mode=$(python3 scripts/task_mode.py "$prompt_lower")
     if [[ "$prompt_lower" =~ ağaç|tree|foliage|yaprak ]]; then
       echo "Fetching CC0 foliage atlases from ambientCG..."
