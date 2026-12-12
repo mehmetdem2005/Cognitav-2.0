@@ -12,9 +12,7 @@ import requests
 
 
 def api_base() -> str:
-    base = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1").strip().rstrip("/")
-    if not base.endswith("/v1"):
-        base = f"{base}/v1"
+    base = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com").strip().rstrip("/")
     return base
 
 
@@ -26,7 +24,7 @@ def extract_code(text: str) -> str:
 
 
 def main() -> None:
-    key = os.environ["OPENAI_API_KEY"]
+    key = os.environ["DEEPSEEK_API_KEY"]
     api = api_base()
     task = os.environ.get("TASK_PROMPT", "Boş sahneye kırmızı bir küp ekle ve render al.").strip()
     task = re.sub(r"^/render\s*", "", task, count=1).strip() or "Boş sahneye kırmızı bir küp ekle ve render al."
@@ -120,13 +118,15 @@ Görev bir oyun varlığı, oyun modeli, game-ready asset, ağaç/bitki/karakter
         f"{api}/chat/completions",
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
         json={
-            "model": os.environ.get("OPENAI_CODE_MODEL", "gpt-4.1"),
-            "max_completion_tokens": 7500,
+            "model": os.environ.get("DEEPSEEK_CODE_MODEL", "deepseek-flash"),
+            "max_tokens": 7500,
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": user_message},
             ],
             "temperature": 0.2,
+            "thinking": {"type": "enabled"},
+            "reasoning_effort": "low",
         },
         timeout=240,
     )
