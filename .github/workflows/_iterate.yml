@@ -22,6 +22,8 @@ on:
         required: false
         default: ""
     outputs:
+      stop:
+        value: ${{ jobs.gen.outputs.stop || jobs.vision.outputs.stop }}
       pass:
         description: "Vision değerlendirmesi geçti mi?"
         value: ${{ jobs.vision.outputs.pass }}
@@ -42,6 +44,7 @@ jobs:
     permissions:
       contents: read
     outputs:
+      stop: ${{ steps.generate.outputs.stop }}
       ok: ${{ steps.generate.outputs.ok }}
       error_b64: ${{ steps.generate.outputs.error_b64 }}
       script_b64: ${{ steps.generate.outputs.script_b64 }}
@@ -59,7 +62,10 @@ jobs:
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL || 'https://api.deepseek.com' }}
-          DEEPSEEK_CODE_MODEL: deepseek-v4-pro
+          DEEPSEEK_VIDEO_MODEL: ${{ vars.DEEPSEEK_VIDEO_MODEL || 'deepseek-flash' }}
+          DEEPSEEK_VIDEO_EFFORT: ${{ vars.DEEPSEEK_VIDEO_EFFORT || 'max' }}
+          DEEPSEEK_CODE_MODEL: ${{ vars.DEEPSEEK_CODE_MODEL || 'deepseek-v4-pro' }}
+          DEEPSEEK_EFFORT: ${{ vars.DEEPSEEK_EFFORT || 'low' }}
           TASK_PROMPT: ${{ inputs.prompt }}
           ITERATION: ${{ inputs.iteration }}
           PREV_ERROR_B64: ${{ inputs.prev_error_b64 }}
@@ -101,6 +107,9 @@ jobs:
               echo "ok=false"
               echo "error_b64=$encoded"
             } >> "$GITHUB_OUTPUT"
+            if grep -Eq 'requests.exceptions\.|HTTPError:|ConnectionError:' "output/generate_${ITERATION}.log"; then
+              echo "stop=true" >> "$GITHUB_OUTPUT"
+            fi
             cat "output/generate_${ITERATION}_error.txt"
           fi
       - name: Upload generated script
@@ -147,7 +156,7 @@ jobs:
         run: |
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb wget xz-utils libxi6 libxrender1 libxxf86vm1 libxfixes3 libgl1 libegl1 libegl-mesa0 libgbm1 libglu1-mesa
+          sudo apt-get install -y -qq ffmpeg wget xz-utils libxi6 libxrender1 libxxf86vm1 libxfixes3 libgl1 libegl1 libegl-mesa0 libgbm1 libglu1-mesa
       - name: Download Blender 4.2.0
         run: |
           set -euo pipefail
@@ -208,6 +217,7 @@ jobs:
     permissions:
       contents: read
     outputs:
+      stop: ${{ steps.analyze.outputs.stop }}
       pass: ${{ steps.analyze.outputs.pass }}
       report_b64: ${{ steps.analyze.outputs.report_b64 }}
     steps:
@@ -228,7 +238,7 @@ jobs:
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL || 'https://api.deepseek.com' }}
-          DEEPSEEK_VISION_MODEL: deepseek-flash
+          DEEPSEEK_VISION_MODEL: ${{ vars.DEEPSEEK_VISION_MODEL || 'deepseek-flash' }}
           TASK_PROMPT: ${{ inputs.prompt }}
         run: |
           set -euo pipefail
@@ -240,6 +250,7 @@ jobs:
 
           report="output/vision_${{ inputs.iteration }}.json"
           if [ "$rc" -ne 0 ] || [ ! -s "$report" ]; then
+            echo "stop=true" >> "$GITHUB_OUTPUT"
             python3 - "$report" "$rc" "output/vision_${{ inputs.iteration }}.log" <<'PY'
           import json
           import sys

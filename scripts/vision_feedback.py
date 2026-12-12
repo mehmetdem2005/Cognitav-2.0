@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import requests
+from task_mode import mode
 
 
 def api_base() -> str:
@@ -79,6 +80,8 @@ def main() -> None:
     )
     task = os.environ.get("TASK_PROMPT", "").strip()
     task = re.sub(r"^/render\s*", "", task, count=1).strip()
+    if mode(task) == "video":
+        prompt += " The PNG shows six chronological frames in two rows. Check pose changes, framing, continuity and visible action. Do not infer smooth playback from stills."
     if task:
         prompt += "\nExact user task and style constraints: " + task
 

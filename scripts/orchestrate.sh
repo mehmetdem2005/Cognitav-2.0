@@ -24,20 +24,35 @@ case "$stage" in
     python3 scripts/safe_check.py render.py
     prompt_lower="${TASK_PROMPT:-}"
     prompt_lower="${prompt_lower,,}"
-    if [[ "$prompt_lower" == *"game-ready asset"* || "$prompt_lower" == *"game ready asset"* || "$prompt_lower" == *"ağaç"* ]]; then
+    mode=$(python3 scripts/task_mode.py "$prompt_lower")
+    if [[ "$prompt_lower" =~ ağaç|tree|foliage|yaprak ]]; then
       echo "Fetching CC0 foliage atlases from ambientCG..."
       python3 scripts/fetch_foliage_atlas.py
     fi
     log="output/blender_${iteration}.log"
     error_path="output/render_${iteration}_error.txt"
+    rm -f output/render.png "$error_path"
+    extra=()
+    if [[ "$mode" == video ]]; then
+      mkdir -p frames
+      rm -f frames/frame_*.png
+      extra=(--python scripts/movie.py)
+    fi
     if ! env -u DEEPSEEK_API_KEY -u DEEPSEEK_BASE_URL \
-      xvfb-run -a blender --background --python render.py >"$log" 2>&1; then
+      timeout 30m blender --background --python-exit-code 1 --python render.py "${extra[@]}" >"$log" 2>&1; then
       {
         echo "BLENDER_EXECUTION_ERROR: iteration $iteration"
         tail -n 60 "$log" || true
       } > "$error_path"
       cat "$error_path" >&2
       exit 1
+    fi
+    if [[ "$mode" == video ]]; then
+      if ! python3 scripts/movie.py "$iteration" >>"$log" 2>&1; then
+        tail -n 25 "$log" > "$error_path"
+        cat "$error_path" >&2
+        exit 1
+      fi
     fi
     if [[ ! -s output/render.png ]]; then
       {
@@ -83,9 +98,7 @@ PY
       exit 1
     fi
 
-    task_lower="${TASK_PROMPT:-}"
-    task_lower="${task_lower,,}"
-    if [[ "$task_lower" == *"game-ready asset"* || "$task_lower" == *"game ready asset"* ]]; then
+    if [[ "$mode" == asset ]]; then
       echo "Validating UV-mapped GLB and baked PBR texture deliverables..."
       validation_log="output/game_asset_validation_${iteration}.log"
       if ! python3 - <<'PY' > "$validation_log" 2>&1
@@ -181,9 +194,14 @@ passed_at = None
 for i in range(1, 7):
     report_path = next(root.glob(f"**/vision_{i}.json"), None) if root.exists() else None
     render_path = next(root.glob(f"**/render_{i}.png"), None) if root.exists() else None
-    lines.append(f"### İterasyon {i}")
+
     error_path = next(root.glob(f"**/render_{i}_error.txt"), None) if root.exists() else None
     generate_error_path = next(root.glob(f"**/generate_{i}_error.txt"), None) if root.exists() else None
+    if not any((generate_error_path, error_path, report_path, render_path)):
+        continue
+    lines.append(f"### İterasyon {i}")
+    if next(root.glob(f"**/video_{i}.mp4"), None):
+        lines.append(f"- Video: `video_{i}.mp4`")
     if generate_error_path:
         detail = generate_error_path.read_text(encoding="utf-8").strip()
         lines.append("- Script üretimi: **başarısız**")
@@ -195,7 +213,6 @@ for i in range(1, 7):
         any_render = True
         lines.append(f"- Render: `{render_path.name}`")
     elif error_path:
-        any_render = True
         detail = error_path.read_text(encoding="utf-8").strip()
         lines.append("- Render/asset doğrulama: **başarısız**")
         lines.append(f"- Hata: **{detail[-2500:]}**")
@@ -209,7 +226,7 @@ for i in range(1, 7):
             lines.append(f"- PASS: **{bool(report.get('pass', False))}**")
             issues = report.get("issues", [])
             lines.append("- Sorunlar: " + ("; ".join(map(str, issues)) if issues else "Yok"))
-            if report.get("pass") and passed_at is None:
+            if render_path and report.get("pass") is True and passed_at is None:
                 passed_at = i
         except Exception as exc:
             lines.append(f"- Vision raporu okunamadı: {exc}")
@@ -225,6 +242,9 @@ else:
     lines.append("❌ Render üretilemedi. Actions iş adımlarının loglarını kontrol et.")
 
 destination.parent.mkdir(parents=True, exist_ok=True)
+destination.with_suffix(".passed").unlink(missing_ok=True)
+if passed_at:
+    destination.with_suffix(".passed").write_text(str(passed_at))
 destination.write_text("\n".join(lines) + "\n", encoding="utf-8")
 print(destination.read_text(encoding="utf-8"))
 PY

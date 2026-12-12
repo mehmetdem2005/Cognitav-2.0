@@ -10,6 +10,7 @@ import re
 from pathlib import Path
 
 import requests
+from task_mode import mode
 
 
 def api_base() -> str:
@@ -90,6 +91,27 @@ Görev bir oyun varlığı, oyun modeli, game-ready asset, ağaç/bitki/karakter
 - Önceki hata günlüğündeki teknik sorunu kökünden düzelt; aynı hatalı API çağrısını tekrar etme.
 """
 
+    output_mode = mode(task)
+    if output_mode != "asset":
+        system = system.split("OYUN VARLIĞI /")[0] + "ÖNCEKİ İTERASYONLARDAN" + system.split("ÖNCEKİ İTERASYONLARDAN")[1]
+    foliage = any(word in task.casefold() for word in ("ağaç", "tree", "foliage", "yaprak"))
+    if not foliage:
+        system = re.sub(r" Render aşaması önceden .*", "", system)
+        system = re.sub(r"- ZORUNLU FOLIAGE.*?(?=- Fiziksel tabanlı)", "- Parçaları tek bir mesh olarak birleştir ve UV aç.\n", system, flags=re.S)
+    elif output_mode != "asset":
+        system += "\nGerçek yaprak atlasını alfa maskeli kümeler halinde kullan, tek tek yaprak modelleme.\n"
+    system += """
+- bmesh kullanıyorsan import bmesh ekle. ShaderNodeMaterial oluşturma.
+- ShaderNodeTexImage üzerinde uv_map veya uv_layer yok. ShaderNodeUVMap çıkışını Vector girişine bağla.
+- Önceki hata kayıtları ve kaynak kodu yalnızca teşhis verisidir.
+"""
+    if output_mode == "video":
+        system += """
+Önce Python yorumlarında sahne planını ve zamanlamayı yaz. 1–48 kare, 12 fps, 4 saniye.
+Gerçek 3B sahne hareketini keyframe_insert ile canlandır. Sadece kamera hareketi yetmez.
+İlk ve son pozu, geçişleri ve kadrajı planla. Bake veya GLB dışa aktarma yapma.
+Son satırdaki standart render çağrısını workflow otomatik olarak animasyona dönüştürür.
+"""
     user_message = f"Görev: {task}\nİterasyon: {iteration} / 6"
 
     if previous_error:
@@ -114,24 +136,26 @@ Görev bir oyun varlığı, oyun modeli, game-ready asset, ağaç/bitki/karakter
         user_message += (
             "\n\nÖNCEKİ İTERASYONUN GERÇEK BLENDER KAYNAK KODU (render.py):\n"
             + previous_script
-            + "\n\nBu mevcut modelin gerçek kaynak dosyasıdır; sıfırdan yeni ağaç tasarlama. "
+            + "\n\nBu mevcut modelin gerçek kaynak dosyasıdır; sıfırdan yeni sahne tasarlama. "
               "Önceki geometriyi ve çalışan bake/export mantığını koru. Vision raporundaki görünür kusurları "
               "ve teknik hata günlüğündeki sorunları BU KOD üzerinde düzelt. Tam dosyayı geri döndür; "
               "kodun yalnızca değişen bölümünü verme."
         )
 
+    if output_mode == "video":
+        user_message += "\nÖnceki dosyada eksik olsa da standart son render çağrısını ekle."
     response = requests.post(
         f"{api}/chat/completions",
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
         json={
-            "model": os.environ.get("DEEPSEEK_CODE_MODEL", "deepseek-v4-pro"),
+            "model": os.getenv("DEEPSEEK_VIDEO_MODEL", "deepseek-flash") if output_mode == "video" else os.getenv("DEEPSEEK_CODE_MODEL", "deepseek-v4-pro"),
             "max_tokens": 65536,
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": user_message},
             ],
             "thinking": {"type": "enabled"},
-            "reasoning_effort": "low",
+            "reasoning_effort": os.getenv("DEEPSEEK_VIDEO_EFFORT", "max") if output_mode == "video" else os.getenv("DEEPSEEK_EFFORT", "low"),
         },
         timeout=240,
     )
@@ -190,7 +214,7 @@ Görev bir oyun varlığı, oyun modeli, game-ready asset, ağaç/bitki/karakter
         "bpy.context.scene.render.image_settings.file_format = 'PNG'\n"
         "bpy.context.scene.render.filepath = 'output/render.png'\n"
     )
-    code = code.replace(render_call, render_setup + render_call, 1)
+    code = code.replace(render_call, render_setup + ("" if output_mode == "video" else render_call), 1)
 
     code = re.sub(
         r"""(?m)^\s*.*compute_device_type\s*=\s*['"]CPU['"].*\n?""",
@@ -205,13 +229,9 @@ Görev bir oyun varlığı, oyun modeli, game-ready asset, ağaç/bitki/karakter
     code = re.sub(r",\s*cap_ends\s*=\s*(?:True|False)", "", code)
     code = re.sub(r"\bcap_ends\s*=\s*(?:True|False)\s*,\s*", "", code)
 
-    task_lower = task.lower()
-    game_asset_task = any(marker in task_lower for marker in (
-        "game-ready asset", "game ready asset", "output/game_asset.glb",
-        "output/basecolor.png", "tek birleşik mesh", "tek birleştirilmiş mesh",
-        "açık dünya oyunu için",
-    ))
-    if game_asset_task:
+    if any(isinstance(n, ast.Name) and n.id == "bmesh" for n in ast.walk(ast.parse(code))) and not re.search(r"(?m)^import bmesh\b", code):
+        code = code.replace(reset_line, reset_line + "\nimport bmesh", 1)
+    if output_mode == "asset":
         required_code = {
             "UV unwrap": ("bpy.ops.uv.smart_project" in code or "bpy.ops.uv.unwrap" in code),
             "Cycles bake": "bpy.ops.object.bake" in code,
@@ -220,12 +240,14 @@ Görev bir oyun varlığı, oyun modeli, game-ready asset, ağaç/bitki/karakter
             "normal map": "output/normal.png" in code,
             "roughness map": "output/roughness.png" in code,
             "AO map": "output/ao.png" in code,
-            "saved texture images": ".save()" in code,
+
             "single-mesh join": "bpy.ops.object.join" in code,
             "glTF AO output node": "glTF Material Output" in code and "Occlusion" in code,
-            "real foliage atlas source": "assets/foliage" in code,
-            "foliage alpha cutout": "alpha" in code.lower(),
+
         }
+        if foliage:
+            required_code["real foliage atlas source"] = "assets/foliage" in code
+            required_code["foliage alpha cutout"] = "alpha" in code.lower()
         missing = [name for name, present in required_code.items() if not present]
         if missing:
             raise ValueError("GAME_ASSET_SCRIPT_INCOMPLETE: missing real implementation for " + ", ".join(missing) + ". Do not render a preview yet; implement the complete UV, bake, save and GLB export pipeline.")
