@@ -53,7 +53,7 @@ GÜVENLİK / API:
 - ShaderNodeTree.clear() yoktur; node_tree.nodes.clear() kullan.
 - Emin olmadığın operator parametresini ekleme; Blender 4.2.0 API'sinde olmayan bir özellik/parametre uydurma.
 - Dosya yolları yalnızca workflow tarafından oluşturulan 'output/' klasörünün altına yazılmalı.
-- Kod kendi başına eksiksiz olmalı; dışarıdan asset, internet, addon veya dosya indirme kullanma.
+- Kod kendi başına eksiksiz olmalı; internet erişimi veya dosya indirme yapma. Render aşaması önceden `assets/foliage/` klasörüne CC0 lisanslı gerçek yaprak atlasları indirecek; bu dosyaları kaynak texture olarak kullan.
 
 GENEL GÖRSEL KALİTE:
 - Kullanıcı belirli bir sanat stili istediyse ona sadık kal.
@@ -63,7 +63,12 @@ GENEL GÖRSEL KALİTE:
 OYUN VARLIĞI / GAME-READY ASSET KURALI:
 Görev bir oyun varlığı, oyun modeli, game-ready asset, ağaç/bitki/karakter/nesne modeli veya açık dünya asset'i istiyorsa:
 - Tek PNG ile yetinme. Gerçek 3D mesh üret, anlamlı adlandır, origin ve ölçeği tutarlı ayarla.
-- ZORUNLU: Gövde, kök, dallar ve yapraklar dahil bütün ağaç parçalarını materyal slotlarını koruyarak TEK bir Tree mesh objesinde birleştir. Birleştirmeyi bake'den önce yap. Ardından tüm geometriyi TEK 0–1 UV atlasına unwrap et ve UV adalarının çakışmadığını garanti et. Farklı nesneleri aynı texture atlasına ayrı ayrı smart_project edip üst üste bake etmek YASAK. Export edilen GLB içinde TEXCOORD_0 UV kanalı bulunmalı.
+- ZORUNLU FOLIAGE ATLAS WORKFLOW:
+- Yaprakları tek tek ayrı mesh/primitive olarak üretmek YASAK. Gerçek fotoğraf tabanlı, alfa kanallı yaprak atlaslarını assets/foliage/ içinden seç.
+- Yaprakları atlas içindeki leaf/cluster bölgelerini UV ile örnekleyen alpha-cutout foliage cards olarak kur. Kartlar az poligonlu plane'ler olsun; dalların uçlarına ve taç hacmine kümeler halinde yerleştir. Her yaprağı ayrı geometri olarak modelleme.
+- Atlasın alpha/opacity kanalını mutlaka kullan; opak dikdörtgen kartlar bırakma. Kartları farklı atlas bölgeleri, rotasyon, ölçek ve hafif renk varyasyonlarıyla çeşitlendir. Kaynak atlas UV koordinatlarını doğru koru.
+- Kart başına tek yaprak yerine atlasın yaprak kümelerini/branchlet cutoutlarını tercih et; birkaç yüz kümeli kartla yoğun taç oluştur, aşırı tekrar eden desenlerden kaçın.
+- Gövde, kök, dallar ve foliage cards dahil bütün ağaç parçalarını materyal slotlarını koruyarak TEK bir Tree mesh objesinde birleştir. Birleştirmeyi bake'den önce yap. Ardından tüm geometriyi TEK 0–1 UV atlasına unwrap et ve UV adalarının çakışmadığını garanti et. Farklı nesneleri aynı texture atlasına ayrı ayrı smart_project edip üst üste bake etmek YASAK. Export edilen GLB içinde TEXCOORD_0 UV kanalı bulunmalı.
 - Fiziksel tabanlı Principled BSDF materyalleri kur; Base Color, Roughness ve Tangent Space Normal haritaları gerçek texture image node'larına bağlı olsun. AO haritasını yalnızca Base Color'a multiply etmekle yetinme: Blender 4.2 glTF exporter'ın tanıdığı özel node group'u `glTF Material Output` adıyla oluştur; group arayüzünde `Occlusion` adlı INPUT socket aç ve AO Image Texture node'unu bu socket'e bağla. Böylece GLB materyalinde gerçek occlusionTexture oluşturulsun. AO PNG'sini de ayrıca kaydet.
 - Procedural malzemeleri yalnızca viewport'ta bırakma: onları texture image'larına BAKE et. En az 2048x2048 çözünürlükte şu haritaları kaydet:
   output/basecolor.png
