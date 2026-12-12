@@ -1,6 +1,11 @@
 name: Blender AI Loop
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/**'
+      - '.github/workflows/**'
   issue_comment:
     types: [created]
   workflow_dispatch:
@@ -28,6 +33,7 @@ jobs:
     name: Validate /render request
     if: >-
       github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'push' ||
       (
         github.event_name == 'issue_comment' &&
         github.event.issue.pull_request == null &&
@@ -59,9 +65,11 @@ jobs:
           set -euo pipefail
           if [ -n "${INPUT:-}" ]; then
             prompt="$INPUT"
-          else
+          elif [ -n "${COMMENT:-}" ]; then
             prompt="${COMMENT#/render}"
             prompt="$(printf '%s' "$prompt" | sed 's/^[[:space:]]*//')"
+          else
+            prompt="Açık dünya oyunu için gerçekçi doğal geniş yapraklı ağaç. ambientCG CC0 leaf atlases from assets/foliage; use alpha-cutout foliage cards, never individual leaf meshes. Dense irregular crown, organic trunk, visible spreading roots, natural branching, realistic bark, outdoor daylight. One combined UV-mapped mesh GLB with embedded PBR textures and 2K basecolor, tangent normal, roughness and AO baked PNGs. Blender 4.2.0."
           fi
           max_iterations="${MAX_ITERATIONS:-6}"
           case "$max_iterations" in 1|2|3|4|5|6) ;; *) echo "max_iterations must be 1..6" >&2; exit 1 ;; esac
