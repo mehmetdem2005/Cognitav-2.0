@@ -124,7 +124,7 @@ Görev bir oyun varlığı, oyun modeli, game-ready asset, ağaç/bitki/karakter
         f"{api}/chat/completions",
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
         json={
-            "model": os.environ.get("DEEPSEEK_CODE_MODEL", "deepseek-flash"),
+            "model": os.environ.get("DEEPSEEK_CODE_MODEL", "deepseek-v4-pro"),
             "max_tokens": 65536,
             "messages": [
                 {"role": "system", "content": system},
