@@ -41,12 +41,12 @@ jobs:
       prompt: ${{ steps.parse.outputs.prompt }}
       max_iterations: ${{ steps.parse.outputs.max_iterations }}
     steps:
-      - name: Verify OpenAI API key
+      - name: Verify DeepSeek API key
         env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
         run: |
-          if [ -z "${OPENAI_API_KEY:-}" ]; then
-            echo "::error::Missing OPENAI_API_KEY. Add it in Settings > Secrets and variables > Actions."
+          if [ -z "${DEEPSEEK_API_KEY:-}" ]; then
+            echo "::error::Missing DEEPSEEK_API_KEY. Add it in Settings > Secrets and variables > Actions."
             exit 1
           fi
       - id: parse
