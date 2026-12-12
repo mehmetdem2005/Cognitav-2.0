@@ -65,7 +65,7 @@ Görev bir oyun varlığı, oyun modeli, game-ready asset, ağaç/bitki/karakter
 - Tek PNG ile yetinme. Gerçek 3D mesh üret, anlamlı adlandır, origin ve ölçeği tutarlı ayarla.
 - ZORUNLU FOLIAGE ATLAS WORKFLOW:
 - Yaprakları tek tek ayrı mesh/primitive olarak üretmek YASAK. Gerçek fotoğraf tabanlı, alfa kanallı yaprak atlaslarını assets/foliage/ içinden seç.
-- Yaprakları atlas içindeki leaf/cluster bölgelerini UV ile örnekleyen alpha-cutout foliage cards olarak kur. Kartlar az poligonlu plane'ler olsun; dalların uçlarına ve taç hacmine kümeler halinde yerleştir. Her yaprağı ayrı geometri olarak modelleme.
+- `glob.glob('assets/foliage/**/*.png', recursive=True)` ile indirilen haritaları keşfet; dosya yollarını kullan. Generated script içinde os/pathlib/requests/subprocess import etme.\n- Yaprakları atlas içindeki leaf/cluster bölgelerini UV ile örnekleyen alpha-cutout foliage cards olarak kur. Kartlar az poligonlu plane'ler olsun; dalların uçlarına ve taç hacmine kümeler halinde yerleştir. Her yaprağı ayrı geometri olarak modelleme.
 - Atlasın alpha/opacity kanalını mutlaka kullan; opak dikdörtgen kartlar bırakma. Kartları farklı atlas bölgeleri, rotasyon, ölçek ve hafif renk varyasyonlarıyla çeşitlendir. Kaynak atlas UV koordinatlarını doğru koru.
 - Kart başına tek yaprak yerine atlasın yaprak kümelerini/branchlet cutoutlarını tercih et; birkaç yüz kümeli kartla yoğun taç oluştur, aşırı tekrar eden desenlerden kaçın.
 - Gövde, kök, dallar ve foliage cards dahil bütün ağaç parçalarını materyal slotlarını koruyarak TEK bir Tree mesh objesinde birleştir. Birleştirmeyi bake'den önce yap. Ardından tüm geometriyi TEK 0–1 UV atlasına unwrap et ve UV adalarının çakışmadığını garanti et. Farklı nesneleri aynı texture atlasına ayrı ayrı smart_project edip üst üste bake etmek YASAK. Export edilen GLB içinde TEXCOORD_0 UV kanalı bulunmalı.
@@ -223,6 +223,8 @@ Görev bir oyun varlığı, oyun modeli, game-ready asset, ağaç/bitki/karakter
             "saved texture images": ".save()" in code,
             "single-mesh join": "bpy.ops.object.join" in code,
             "glTF AO output node": "glTF Material Output" in code and "Occlusion" in code,
+            "real foliage atlas source": "assets/foliage" in code,
+            "foliage alpha cutout": "alpha" in code.lower(),
         }
         missing = [name for name, present in required_code.items() if not present]
         if missing:
