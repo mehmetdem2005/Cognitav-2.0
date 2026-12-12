@@ -22,6 +22,12 @@ case "$stage" in
       exit 1
     fi
     python3 scripts/safe_check.py render.py
+    prompt_lower="${TASK_PROMPT:-}"
+    prompt_lower="${prompt_lower,,}"
+    if [[ "$prompt_lower" == *"game-ready asset"* || "$prompt_lower" == *"game ready asset"* || "$prompt_lower" == *"ağaç"* ]]; then
+      echo "Fetching CC0 foliage atlases from ambientCG..."
+      python3 scripts/fetch_foliage_atlas.py
+    fi
     log="output/blender_${iteration}.log"
     error_path="output/render_${iteration}_error.txt"
     if ! env -u DEEPSEEK_API_KEY -u DEEPSEEK_BASE_URL \
