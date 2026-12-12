@@ -9,8 +9,8 @@ mkdir -p output
 
 case "$stage" in
   generate)
-    : "${OPENAI_API_KEY:?OPENAI_API_KEY secret is required in generate job}"
-    export OPENAI_BASE_URL="${OPENAI_BASE_URL:-https://api.deepseek.com}"
+    : "${DEEPSEEK_API_KEY:?DEEPSEEK_API_KEY secret is required in generate job}"
+    export DEEPSEEK_BASE_URL="${DEEPSEEK_BASE_URL:-https://api.deepseek.com}"
     export ITERATION="$iteration"
     python3 scripts/generate_script.py
     python3 scripts/safe_check.py render.py
@@ -24,7 +24,7 @@ case "$stage" in
     python3 scripts/safe_check.py render.py
     log="output/blender_${iteration}.log"
     error_path="output/render_${iteration}_error.txt"
-    if ! env -u OPENAI_API_KEY -u OPENAI_BASE_URL \
+    if ! env -u DEEPSEEK_API_KEY -u DEEPSEEK_BASE_URL \
       xvfb-run -a blender --background --python render.py >"$log" 2>&1; then
       {
         echo "BLENDER_EXECUTION_ERROR: iteration $iteration"
@@ -142,8 +142,8 @@ PY
     ;;
 
   vision)
-    : "${OPENAI_API_KEY:?OPENAI_API_KEY secret is required in vision job}"
-    export OPENAI_BASE_URL="${OPENAI_BASE_URL:-https://api.deepseek.com}"
+    : "${DEEPSEEK_API_KEY:?DEEPSEEK_API_KEY secret is required in vision job}"
+    export DEEPSEEK_BASE_URL="${DEEPSEEK_BASE_URL:-https://api.deepseek.com}"
     image="output/render_${iteration}.png"
     python3 scripts/vision_feedback.py "$image" > "output/vision_${iteration}.json"
     python3 - "$iteration" <<'PY'
